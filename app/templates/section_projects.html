@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }}{% if project %} &middot; {{ project.name }}{% endif %} &middot; Life Dash{% endblock %}
+{% block content %}
+{# On the grid, the page IS "Projects" -- a plain h1 like every other
+   section. On one board the h1 belongs to the PROJECT (name, colour dot,
+   emoji) instead, with a `<- All projects` text link above it -- see
+   projects_body.html's own project-head, which renders that pair. Keeping
+   this h1 here for the grid only is what the brief's "one compact header"
+   cuts: a board no longer burns a line on "Projects" it already knows it's
+   in (the project switcher below says so). #}
+{% if not project %}
+<div class="page-header">
+  <h1>{{ section.display_title }}</h1>
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+{% endif %}
+
+{% include "partials/projects_body.html" %}
+
+{# Sibling of #projects-body, not inside it -- a write re-renders
+   projects_body.html and swaps #projects-body's outerHTML, and an item's
+   editor (open on top of it) has to survive that untouched, same reasoning
+   as #note-modal's own placement in section_notes.html. #}
+<div id="note-modal">
+  {% if open_note %}
+    {% with note = open_note %}{% include "partials/note_editor_modal.html" %}{% endwith %}
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block page_styles %}
+  <link rel="stylesheet" href="/static/vendor/frappe-gantt.css?v={{ static_version }}">
+{% endblock %}
+
+{% block page_scripts %}
+  {# Same editor stack as /notes -- opening a card IS opening a note (see
+     ui_open_note_editor in ui.py), so every script the modal itself leans on
+     has to load here too. #}
+  <script src="/static/uploads.js?v={{ static_version }}"></script>
+  <script src="/static/notes_serialize.js?v={{ static_version }}"></script>
+  <script src="/static/paste_markdown.js?v={{ static_version }}"></script>
+  <script src="/static/fileview.js?v={{ static_version }}"></script>
+  <script src="/static/notes.js?v={{ static_version }}"></script>
+  <script src="/static/highlight.js?v={{ static_version }}"></script>
+  {# The Kanban drag library -- only Projects loads it (see
+     tests/test_phase50_speed.py's own negative gate for /posts). #}
+  <script src="/static/vendor/sortable.min.js?v={{ static_version }}"></script>
+  {# The Gantt view's own chart library -- same "only Projects loads it"
+     reasoning as sortable.min.js above. #}
+  <script src="/static/vendor/frappe-gantt.umd.js?v={{ static_version }}"></script>
+  <script src="/static/assignee_picker.js?v={{ static_version }}"></script>
+  <script src="/static/projects.js?v={{ static_version }}"></script>
+  <script src="/static/pulse.js?v={{ static_version }}"></script>
+  {# Live co-editing on an open card, same as an open note -- see
+     section_notes.html's own comment on load order relative to notes.js. #}
+  <script src="/static/collab.js?v={{ static_version }}"></script>
+{% endblock %}

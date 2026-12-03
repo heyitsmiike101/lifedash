@@ -1,0 +1,40 @@
+{# What a picked file looks like before it's actually filed. Rendered by
+   /ui/bookmarks/import/preview and swapped whole into [data-bm-import-preview]
+   -- see bookmarks.js, which keeps the File object itself and re-sends it
+   (rather than these counts) to /ui/bookmarks/import/confirm, so the file
+   is only ever parsed twice, never round-tripped through the DOM. #}
+<div class="bm-import-summary">
+  {% if preview.total %}
+  <p>
+    <strong>{{ preview.total }}</strong> link{{ "s" if preview.total != 1 else "" }}
+    found{% if preview.duplicates %}, <strong>{{ preview.duplicates }}</strong>
+    already on the wall{% endif %}{% if dropped %}, {{ dropped }} skipped
+    (not a web link){% endif %}.
+  </p>
+  <ul class="bm-import-cats">
+    {% for c in preview.categories %}
+    <li>
+      {{ c.name }} &mdash; {{ c.count }}
+      {% if c.duplicates %}<span class="bm-import-dup">({{ c.duplicates }} duplicate{{ "s" if c.duplicates != 1 else "" }})</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if preview.duplicates %}
+  <label class="checkbox-label">
+    <input type="checkbox" data-bm-import-include-dup>
+    Import duplicates too
+  </label>
+  {% endif %}
+  <div class="bm-import-actions">
+    <button type="button" class="btn btn-secondary" data-bm-import-cancel>Cancel</button>
+    <button type="button" class="btn btn-primary" data-bm-import-confirm>
+      Import {{ preview.total - preview.duplicates }}{% if preview.duplicates %} (or all {{ preview.total }}){% endif %}
+    </button>
+  </div>
+  {% else %}
+  <p>Nothing in that file looked like a bookmark{% if dropped %} -- {{ dropped }} link{{ "s" if dropped != 1 else "" }} skipped (not a web link){% endif %}.</p>
+  <div class="bm-import-actions">
+    <button type="button" class="btn btn-secondary" data-bm-import-cancel>Close</button>
+  </div>
+  {% endif %}
+</div>

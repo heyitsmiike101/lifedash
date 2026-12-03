@@ -1,0 +1,71 @@
+{# Full-width "today at a glance" strip: current conditions + 7-day outlook.
+   Free NWS gridpoint forecast, no key, same api.weather.gov domain already
+   used for hurricane alerts. Silent (renders nothing) if NWS is unreachable
+   and there's no cache yet -- this is a nice-to-have, never worth an error. #}
+{% import "partials/location_hint.html" as loc %}
+{% set forecast = weather_assessment.daily_forecast %}
+{% if forecast and forecast.available %}
+{# On Overview the whole strip is a link through to the full weather page --
+   people tap the thing they're reading, not a separate "more" affordance. The
+   weather page itself passes strip_links_to_weather=false: a page linking to
+   itself is a dead click. #}
+{% set strip_is_link = strip_links_to_weather | default(false) %}
+{% if strip_is_link %}<a class="daily-strip-link" href="/weather">{% endif %}
+<div class="daily-strip{% if strip_is_link %} is-clickable{% endif %}">
+  {% if forecast.current %}
+  <div class="daily-current">
+    <span class="daily-current-icon">{{ forecast.current.short | weather_icon }}</span>
+    <div class="daily-current-temp">{{ forecast.current.temp }}&deg;</div>
+    <div class="daily-current-meta">
+      {# home_location_state (slice 10F) tells "nobody has ever set a
+         location" apart from "a location is set but nobody named it" -- see
+         the same fix in weather_hero.html and overview.html's Weather card,
+         all three sharing partials/location_hint.html's wording. #}
+      <div class="daily-location">
+        {%- if home_location_state and home_location_state != "named" %}{{ loc.hint(home_location_state) }}
+        {%- else %}{{ home_label or 'Home' }}{% endif -%}
+      </div>
+      <div class="daily-condition">
+        {{ forecast.current.short }}
+        {% if forecast.days and (forecast.days[0].high is not none or forecast.days[0].low is not none) %}
+        &middot; H {{ forecast.days[0].high if forecast.days[0].high is not none else '--' }}&deg;
+        / L {{ forecast.days[0].low if forecast.days[0].low is not none else '--' }}&deg;
+        {% endif %}
+      </div>
+      {% if forecast.current.feels_like is not none and forecast.current.feels_like != forecast.current.temp %}
+      <div class="daily-feels-like">feels {{ forecast.current.feels_like }}&deg;</div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="daily-chips">
+    {# Bracket notation, not dot notation: "pop" is a real dict method
+       (dict.pop), so forecast.current.pop resolves to THAT bound method
+       object instead of falling back to a key lookup -- Jinja's attr/item
+       fallback only kicks in when getattr() raises, and getattr succeeds
+       here because the method genuinely exists. Silently wrong, not an
+       error: it printed "<built-in method pop ...>% rain" with no crash. #}
+    {% if forecast.current['pop'] is not none %}<span class="daily-chip">{{ forecast.current['pop'] }}% rain</span>{% endif %}
+    {% if forecast.current.humidity is not none %}<span class="daily-chip">{{ forecast.current.humidity }}% humidity</span>{% endif %}
+    {% if forecast.current.wind_speed %}<span class="daily-chip">{{ forecast.current.wind_direction }} {{ forecast.current.wind_speed }}</span>{% endif %}
+    {% if forecast.stale %}<span class="daily-chip stale-badge">cached</span>{% endif %}
+  </div>
+  {% endif %}
+
+  {% if forecast.days %}
+  <div class="daily-week">
+    {% for day in forecast.days %}
+    <div class="daily-day{% if loop.first %} is-today{% endif %}">
+      <div class="daily-day-name">{{ 'Today' if loop.first else day.date | day_name }}</div>
+      <div class="daily-day-icon">{{ day.short | weather_icon }}</div>
+      <div class="daily-day-temps">
+        <strong>{{ day.high if day.high is not none else '--' }}&deg;</strong>
+        <span>{{ day.low if day.low is not none else '--' }}&deg;</span>
+      </div>
+      <div class="daily-day-pop">{{ day['pop'] }}%</div>  {# bracket notation -- see the note above #}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% if strip_is_link %}</a>{% endif %}
+{% endif %}

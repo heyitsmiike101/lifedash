@@ -1,0 +1,99 @@
+{# The whole board -- header, add box, body. Rendered whole on page load and
+   after every write (see _lists_board_response in ui.py); pulse.js's own
+   data-pulse-refresh target is this same fragment (GET /ui/lists/{id}/board),
+   so another device's change lands here within one poll tick. #}
+<div id="list-board" data-list-board="{{ board.id }}" data-list-kind="{{ board.kind }}"
+     data-pulse-url="/ui/lists/{{ board.id }}/pulse"
+     data-pulse-target="#list-board" data-pulse-refresh="/ui/lists/{{ board.id }}/board"
+     data-pulse-interval="8000">
+
+  <div class="list-header">
+    <a class="list-back" href="{{ '/lists?archived=1' if board.archived_at else '/lists' }}">&larr; Lists</a>
+    {# The page's one <h1> -- a heading wrapper around the same rename input,
+       kept visually inert (display:contents, see app.css) so it doesn't
+       disturb the flex row. Board pages had no h1 at all before this; see
+       audit finding d-P1 "no <h1> on /lists?board=". #}
+    <h1 class="list-board-name-h1">
+    <input type="text" class="list-board-name" name="name" data-list-rename-input
+           value="{{ board.name }}" aria-label="List name" autocomplete="off"
+           hx-post="/ui/lists/{{ board.id }}/rename" hx-trigger="change"
+           hx-target="#list-board" hx-swap="outerHTML" hx-include="this">
+    </h1>
+    <span class="list-board-count" data-list-board-count>{{ open_count }}/{{ total_count }}</span>
+    <div class="list-settings-wrap">
+      <button type="button" class="btn btn-secondary list-settings-btn" data-list-settings-btn
+              aria-label="List settings" aria-haspopup="true">&#9881;</button>
+      {% include "partials/list_settings_popover.html" %}
+    </div>
+    <button type="button" class="help-btn" data-help-open
+            aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+            hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+  </div>
+
+  {% if board.archived_at %}
+  <div class="list-archived-banner" data-list-archived-banner role="status">
+    <span>This list is archived.</span>
+    <button type="button" class="btn btn-primary" data-list-restore
+            hx-post="/ui/lists/{{ board.id }}/restore" hx-swap="none">Restore</button>
+  </div>
+  {% endif %}
+
+  {% include "partials/list_edit_popover.html" %}
+
+  <div class="list-add" data-list-add-row>
+    <input type="text" name="name" class="list-add-input" data-list-add
+           placeholder="{{ 'Add an item…' if board.kind == 'shopping' else 'Add a to-do…' }}"
+           autocomplete="off" spellcheck="false"
+           role="combobox" aria-autocomplete="list" aria-expanded="false"
+           aria-controls="list-autocomplete-menu" aria-haspopup="listbox">
+    {% if board.kind == "todo" and sections %}
+    <select class="list-add-section" data-list-add-section aria-label="Section">
+      <option value="">No section</option>
+      {% for s in sections %}
+      <option value="{{ s.id }}">{{ s.name }}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
+    <div class="list-autocomplete" data-list-autocomplete id="list-autocomplete-menu"
+         role="listbox" aria-label="Suggestions" hidden></div>
+    <button type="button" class="btn btn-primary" data-list-add-go>Add</button>
+    <button type="button" class="btn btn-secondary list-add-cancel" data-list-add-cancel hidden>Cancel</button>
+  </div>
+
+  <div class="list-body" data-list-body>
+    {% if board.kind == "shopping" %}
+      {% for g in view.groups %}
+        {% include "partials/list_category_group.html" %}
+      {% endfor %}
+      {% if view.checked %}
+      <div class="list-category-group list-done-group" data-list-group="__done__">
+        <h2 class="list-category-heading">Done</h2>
+        <ul class="list-item-list" data-list-sortable data-list-scope="__done__">
+          {% for item in view.checked %}
+            {% include "partials/list_item_row.html" %}
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+      {% if not view.groups and not view.checked %}
+      <p class="list-empty">Nothing on this list yet.</p>
+      {% endif %}
+    {% else %}
+      {% for entry in view.sections %}
+        {% include "partials/list_section.html" %}
+      {% endfor %}
+      <button type="button" class="btn btn-secondary list-add-section-btn"
+              data-list-add-section-go>+ section</button>
+      {# view.sections always holds the sectionless entry, so "empty" means no
+         items in ANY section. #}
+      {% set ns = namespace(n=0) %}
+      {% for entry in view.sections %}{% set ns.n = ns.n + entry['items']|length %}{% endfor %}
+      {% if ns.n == 0 %}
+      <p class="list-empty">Nothing on this list yet.</p>
+      {% endif %}
+      {% if sections %}
+      {% include "partials/list_section_delete_popover.html" %}
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

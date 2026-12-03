@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  {# viewport-fit=cover so the bottom nav can sit flush against the bottom of a
+     notched phone screen; the nav pads itself back out with env(safe-area-inset-*). #}
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  {# This app has one palette and says so. Naming both schemes here used to
+     tell a light-preference browser it was welcome to render its own canvas,
+     form controls and scrollbars in the other one -- which is exactly what a
+     light-mode Edge did, on top of a leftover @media (prefers-color-scheme:
+     light) block in app.css that really did redefine every token. Declaring
+     only this one scheme is half the fix; the other half is deleting that
+     block (see app.css) and setting color-scheme in CSS too, so it holds
+     even if this meta is ever stripped by a proxy or cache. #}
+  <meta name="color-scheme" content="dark">
+  {# The build this HTML was served from; version-watch.js polls the server and
+     hard-refreshes when it no longer matches, so no tab stays on a stale build. #}
+  <meta name="app-build" content="{{ build_id }}">
+  {# This device's name for presence UI. Presence in JS on every page needs to
+     know which browser has a note open, so the name rides in a meta tag like
+     the build id does. #}
+  <meta name="device-name" content="{{ device_name }}">
+  <title>{% block title %}Life Dash{% endblock %}</title>
+  {# Four tags, root paths, and that is the whole set.
+
+     ICO FIRST and declared explicitly. It holds 16/32/48 so every classic
+     surface picks its own size, and declaring it matters: once ANY rel="icon"
+     is present, browsers use the declared list and many never probe
+     /favicon.ico on their own. Leaving it undeclared is what made this look
+     broken while the file was sitting there being served correctly.
+
+     `sizes` on each so the browser chooses deliberately instead of taking
+     whichever it parsed last. SVG carries sizes="any", which is the signal
+     that it scales -- Chrome then prefers it over the raster for retina tabs
+     and falls back to the ICO where SVG icons aren't supported.
+
+     Root paths, not /static, and NO ?v= cache-buster: a versioned URL is a
+     different URL every deploy, and Chrome keys its favicon cache by URL and
+     by page, so busting it here just guarantees a re-fetch on every single
+     deploy while the root probe (which has no query string) still returns the
+     old cached entry. Stable URL + a one-day max-age is the combination that
+     actually converges. #}
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/static/app.css?v={{ static_version }}">
+  {# A page's own vendored stylesheet (so far, only Projects' Gantt view and
+     frappe-gantt.css) -- deliberately AFTER app.css, but that ordering is
+     not what keeps app.css's own overrides winning: those are scoped to
+     `#gantt-chart` rather than `:root` (see that block's own comment),
+     which wins on specificity-to-the-actual-element regardless of which
+     stylesheet loads second. #}
+  {% block page_styles %}{% endblock %}
+  {# ?v= like every other asset, and it is not decoration: /static is served
+     `immutable` with a one-year max-age, which is only safe because the URL
+     changes on every deploy. Without the version this one file would be frozen
+     on whatever copy a browser cached first, and upgrading htmx would have no
+     effect on any device that had already visited. #}
+  <script src="/static/vendor/htmx.min.js?v={{ static_version }}"></script>
+</head>
+<body>
+  {# The very first focusable thing on every page: invisible until it has
+     focus (app.css's own .skip-link rule), so a mouse user never sees it and
+     a keyboard user's first Tab always lands here instead of walking the
+     whole sidebar before ever reaching the page's own content. #}
+  <a class="skip-link" href="#content">Skip to content</a>
+  <div class="shell">
+    {% include "_sidebar.html" %}
+    <main class="main" id="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+  {# polite, not assertive: a toast is "your upload failed", never something
+     urgent enough to cut off whatever a screen reader is already announcing.
+     See app.js's lifedash.toast -- every toast lands as a fresh child of this
+     div, which is exactly what a live region announces on. #}
+  <div id="toast-root" aria-live="polite"></div>
+  {# The per-page help drawer's own target -- empty until a "?" button's
+     hx-get fills it (see app/templates/help/_base.html and app.js's own
+     help-drawer IIFE). Always closed on load: nothing ever pre-populates
+     this on first render, only a later hx-get does. #}
+  <div id="help-drawer-root"></div>
+  {# What EVERY page needs, and nothing else.
+
+     Each page used to load all ten of these -- notes.js alone is 120 KB -- and
+     they no-opped politely on the pages they had nothing to do with. Politely,
+     but not for free: a phone still downloads and parses every byte before it
+     can do anything, which is most of what "a little slow to load" was.
+
+     A page that needs more says so in the page_scripts block. If a page ever
+     stops working after a change here, that is the first place to look: the
+     failure is silent, because a page missing its script is a page where
+     clicking does nothing. tests/test_phase50_speed.py checks the pairings. #}
+  <script src="/static/app.js?v={{ static_version }}"></script>
+  <script src="/static/version-watch.js?v={{ static_version }}"></script>
+  {# Ctrl+K/Cmd+K from anywhere, so it belongs beside the other two rather
+     than behind a page's own page_scripts block -- see palette.js and
+     tests/test_phase50_speed.py's "shared three" for the pairing check. #}
+  <script src="/static/palette.js?v={{ static_version }}"></script>
+  {% block page_scripts %}{% endblock %}
+</body>
+</html>

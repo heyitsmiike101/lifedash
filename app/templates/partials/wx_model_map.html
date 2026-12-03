@@ -1,0 +1,97 @@
+{# Combined storm map for ONE storm card (v1.49): NHC's cone, forecast track,
+   watches/warnings, wind field and past track plus the computer models'
+   "spaghetti". `storm`, `weather` and `mm` come from the including loop in
+   wx_storms.html, which calls model_map() once (services/model_map.py renders
+   server-side inline SVG and returns None on ANY failure or when there is
+   nothing to draw), so this whole section simply disappears -- it can never
+   take the card or the page down with it.
+   The layer toggles are plain labelled checkboxes (no form, no submit);
+   app.js flips a class on this card's own .wx-map: data-wx-layer boxes are
+   on by default (class wx-hide-<name> when unticked), data-wx-toggle boxes
+   are off by default (class wx-show-<name> when ticked). #}
+{% if mm %}
+<div class="wx-map" data-wx-map>
+  <h3 class="wx-map-title">Track, cone &amp; models</h3>
+  {% if mm.has_models %}
+  <p class="wx-map-note">Computer model guidance, not the forecast &mdash; NHC's official track is the forecast.
+    Models from {{ mm.newest_label }}.
+    {% if mm.source_url %}<a href="{{ mm.source_url }}" target="_blank" rel="noopener">Source: NHC ATCF</a>{% endif %}</p>
+  {% endif %}
+  {% if mm.official_source == 'kmz' or mm.has_cone or mm.has_ww %}
+  <p class="wx-map-note">Cone, track and warnings: NHC advisory{% if mm.advisory %} {{ mm.advisory }}{% endif %}.
+    The cone shows where the center may go, not where the storm's winds and rain will reach.</p>
+  {% endif %}
+  {{ mm.svg }}
+  <ul class="wx-legend">
+    {% for item in mm.legend %}
+    <li class="wx-leg{% if item.official %} wx-leg-official{% else %} wx-leg-models{% endif %}">
+      <span class="wx-swatch {% if item.official %}wx-ofcl-sw{% else %}wx-l-{{ item.key }}{% endif %}" aria-hidden="true"></span>
+      <span class="wx-leg-label">{{ item.label }}</span>
+      {% if item.cycle %}<span class="wx-leg-cycle">{{ item.cycle }}</span>{% endif %}
+    </li>
+    {% endfor %}
+    {% for item in mm.track_legend %}
+    <li class="wx-leg wx-leg-official">
+      <span class="wx-key wx-fc wx-fc-{{ item.key }}" aria-hidden="true"></span>
+      <span class="wx-leg-label">{{ item.label }} (forecast)</span>
+    </li>
+    {% endfor %}
+    {% if mm.has_cone %}
+    <li class="wx-leg wx-leg-cone"><span class="wx-key wx-key-cone" aria-hidden="true"></span>
+      <span class="wx-leg-label">Forecast cone</span></li>
+    {% endif %}
+    {% for item in mm.wind_legend %}
+    <li class="wx-leg wx-leg-wind"><span class="wx-key wx-key-w{{ item.kt }}" aria-hidden="true"></span>
+      <span class="wx-leg-label">{{ item.kt }} kt winds now</span></li>
+    {% endfor %}
+    {% for item in mm.ww_legend %}
+    <li class="wx-leg wx-leg-ww"><span class="wx-swatch wx-ww-sw wx-ww-sw-{{ item.kind }}" aria-hidden="true"></span>
+      <span class="wx-leg-label">{{ item.label }}</span></li>
+    {% endfor %}
+    {% for item in mm.past_legend %}
+    <li class="wx-leg wx-leg-past"><span class="wx-key wx-bt wx-bt-{{ item.cat }}" aria-hidden="true"></span>
+      <span class="wx-leg-label">{{ item.label }} (past)</span></li>
+    {% endfor %}
+    {% if mm.ensemble_count %}
+    <li class="wx-leg wx-leg-ens">
+      <span class="wx-swatch wx-ens-sw" aria-hidden="true"></span>
+      <span class="wx-leg-label">GEFS ensemble ({{ mm.ensemble_count }} members)</span>
+      <span class="wx-leg-cycle">{{ mm.ensemble_cycle }}</span>
+    </li>
+    {% endif %}
+    {% for item in mm.stat_legend %}
+    <li class="wx-leg wx-leg-stat">
+      <span class="wx-swatch wx-stat wx-l-{{ item.key }}" aria-hidden="true"></span>
+      <span class="wx-leg-label">{{ item.label }}</span>
+      <span class="wx-leg-cycle">{{ item.cycle }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if mm.has_cone or mm.has_ww or mm.has_wind or mm.has_past or mm.has_model_lines or mm.ensemble_count or mm.stat_count %}
+  <div class="wx-toggles">
+    {% if mm.has_cone %}
+    <label class="wx-toggle"><input type="checkbox" data-wx-layer="cone" checked> Cone</label>
+    {% endif %}
+    {% if mm.has_ww %}
+    <label class="wx-toggle"><input type="checkbox" data-wx-layer="ww" checked> Watches &amp; warnings</label>
+    {% endif %}
+    {% if mm.has_wind %}
+    <label class="wx-toggle"><input type="checkbox" data-wx-layer="wind" checked> Wind field</label>
+    {% endif %}
+    {% if mm.has_past %}
+    <label class="wx-toggle"><input type="checkbox" data-wx-layer="past" checked> Past track</label>
+    {% endif %}
+    {% if mm.has_model_lines %}
+    <label class="wx-toggle"><input type="checkbox" data-wx-layer="models" checked> Models</label>
+    {% endif %}
+    {% if mm.ensemble_count %}
+    <label class="wx-toggle"><input type="checkbox" data-wx-toggle="ens"> Show GEFS ensemble ({{ mm.ensemble_count }} members)</label>
+    {% endif %}
+    {% if mm.stat_count %}
+    <label class="wx-toggle"><input type="checkbox" data-wx-toggle="stat"> Show statistical aids ({{ mm.stat_count }})</label>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if mm.home_note %}<p class="wx-map-note">{{ mm.home_note }}</p>{% endif %}
+</div>
+{% endif %}

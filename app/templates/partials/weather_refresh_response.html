@@ -1,0 +1,20 @@
+{# POST /ui/weather/refresh's whole reply (17D). The badge is the primary
+   swap -- it's `hx-target="this"`, so this is what actually lands wherever
+   the click came from (the Weather page's own header, or the storm banner
+   on Overview). Everything after it is an out-of-band tail, the same
+   `hx-swap-oob="true"` pattern posts_badge_oob.html uses: The owner's "it doesn't
+   clear when you manually refresh the page" was never just about the
+   timestamp, so a click also repaints whatever ELSE on the page came out of
+   the very `current_storms` row this route just re-fetched -- the storm
+   cards, the Watching panel, and the storm banner wherever it happens to be
+   sitting (Overview's own 300s poll owns #storm-banner-slot, so this is
+   `hx-swap-oob="innerHTML"` rather than the tails' default outerHTML, to
+   leave that div's own hx-get/hx-trigger polling attributes alone).
+
+   Deliberately excludes the hero/forecast numbers up top: those come from
+   the daily-forecast fetch, a different cache key on a different TTL, and a
+   current_storms refresh has nothing new to say about them. #}
+{% include "partials/weather_cache_badge.html" %}
+{% include "partials/wx_storms.html" %}
+{% include "partials/wx_watching.html" %}
+<div id="storm-banner-slot" hx-swap-oob="innerHTML">{% include "partials/storm_banner.html" %}</div>

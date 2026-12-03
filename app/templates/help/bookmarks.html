@@ -1,0 +1,47 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_bookmarks.html" %}
+{% endblock %}
+
+{% block connect %}
+<ul>
+  <li><strong>Homepage.</strong> Starring a tile is the only thing that puts
+    it on Home -- nothing else does, and nothing un-stars it but you.</li>
+  <li><strong>Categories</strong> are matched case-insensitively on create, so
+    posting to <code>"media"</code> lands in an existing <code>"Media"</code>
+    instead of forking a second one.</li>
+  <li>Bookmarks don't currently link to Notes/Posts/Projects the way those
+    three link to each other -- a URL tile is the integration: paste the
+    link itself wherever it's needed.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p>Scope: <code>bookmarks: r</code> to read, <code>w</code> to write.
+<a href="/settings#api-keys-panel">Create a key</a> if this install requires
+one.</p>
+<pre><code>curl -s $BASE/api/v1/bookmarks
+curl -s -X POST $BASE/api/v1/bookmarks \
+  -H "Authorization: Bearer $LIFEDASH_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"category": "Media", "name": "Plex", "url": "https://plex.example.lan"}'</code></pre>
+<p>A tile is either a LINK (<code>url</code>) or an INFO tile that copies a
+value when clicked (<code>info</code>) -- exactly one of the two, ever.
+<code>starred: true</code> puts it on the homepage. <code>url</code> must be
+<code>http(s)</code>.</p>
+<p><strong>Or use MCP</strong> instead of curl: <code>lifedash_bookmarks_list</code>,
+<code>lifedash_bookmarks_create</code>, <code>lifedash_bookmarks_update</code>,
+<code>lifedash_bookmarks_delete</code>, <code>lifedash_bookmarks_import</code> --
+same scopes, same server. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Command palette, from any page</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close this drawer</td></tr>
+  </tbody>
+</table>
+{% endblock %}

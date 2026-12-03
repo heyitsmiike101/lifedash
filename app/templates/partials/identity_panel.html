@@ -1,0 +1,109 @@
+{# The People & agents panel (slice 15B): ONE list of identities and ONE
+   form. It replaced a table with a nested key list per row, a standalone
+   "Create a key" form and a "New person or agent" form -- each with its own
+   copy of the permissions grid -- that asked the same question three ways.
+   the owner's brief for this panel: "a name, api key, assign device name(s) to a
+   user, permissions as a chart, color. Users and agents should be treated
+   the same."
+
+   Each row is an identity: avatar (colour + first letter), name, @handle,
+   the AGENT badge if flagged, its devices as chips, its key state, and Edit
+   / Delete. Edit fetches partials/identity_form.html into the slot under
+   the row (hx-get); "Add someone" fetches the SAME partial, empty, into the
+   slot at the bottom -- so the page never holds more than one form, and
+   there is exactly one form shape. After a write the server re-renders
+   this whole panel with `open_actor_id` / `open_new` naming which slot
+   still holds the form (a key just created has its plaintext to show; a
+   device just assigned has its chip), so the form's own state never has to
+   survive a swap.
+
+   `identities` comes pre-built from ui.py's _agent_table_context (the
+   actor, its one active key, its devices, why Delete is disabled) so
+   nothing here groups keys or counts posts, and `is_agent` never compares
+   Actor.kind against a word (tests/test_phase163 greps for that).
+
+   Shared between settings.html's own render (inside its #agents-table
+   div -- the id survives from the table this replaced, because a saved
+   `/settings#agents-table` link and every hx-target on this page name it)
+   and every route's own reply. #}
+{% macro identity_avatar(a, cls) %}
+<span class="post-avatar {{ cls }}{% if a.color %} note-color-{{ a.color }}{% endif %}">{{ a.display_name[:1] | upper }}</span>
+{% endmacro %}
+<div class="identity-list">
+  {% for it in identities %}
+  {% set a = it.actor %}
+  <div class="identity-row" data-identity-row="{{ a.id }}">
+    <div class="identity-row-main">
+      {{ identity_avatar(a, "identity-row-avatar") }}
+      <div class="identity-row-what">
+        <div class="identity-row-name">
+          <strong>{{ a.display_name }}</strong>
+          <span class="post-author-handle">@{{ a.handle }}</span>
+          {% if it.is_agent %}<span class="post-agent-badge">agent</span>{% endif %}
+        </div>
+        <div class="identity-row-meta">
+          {% if it.key %}
+          <span class="identity-key-state"><code>{{ it.key.prefix }}…</code>
+            {% if it.key.last_used_at %}used {{ it.key.last_used_at | relative_time }}{% else %}never used{% endif %}</span>
+          {% else %}
+          <span class="identity-key-state identity-key-none">no key</span>
+          {% endif %}
+          {% for d in it.devices %}
+          <span class="chip chip-static identity-device-chip">{{ d }}</span>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="identity-row-do">
+        <button type="button" class="btn btn-secondary" data-identity-edit="{{ a.id }}"
+                hx-get="/ui/settings/actors/{{ a.id }}/form"
+                hx-target="#identity-form-{{ a.id }}" hx-swap="innerHTML">Edit</button>
+        {# Delete lives on the row, not in the form, and is always OFFERED
+           for anyone but the owner -- disabled, with a title naming exactly why,
+           when it would be refused (ui.py's _identity_delete_reason mirrors
+           ui_delete_actor's own guard). Two clicks on one control: the
+           first arms it, the second does it -- see app.js's data-arm. #}
+        {% if not it.is_owner %}
+        <button type="button" class="btn btn-secondary" data-arm="identity-delete-{{ a.id }}"
+                {% if it.delete_reason %}disabled title="{{ it.delete_reason }}"{% endif %}>Delete</button>
+        <button type="button" class="btn btn-secondary identity-arm-go" data-arm-go="identity-delete-{{ a.id }}"
+                hx-post="/ui/settings/actors/{{ a.id }}/delete" hx-target="#agents-table" hx-swap="innerHTML" hidden>
+          {# The confirm step names the consequence, not just the verb --
+             deleting no longer removes the identity's posts (16D), so
+             anyone with any says what stays and under what name. #}
+          {% if it.posts_n %}
+          Keeps its {{ it.posts_n }} post{{ 's' if it.posts_n != 1 else '' }} under the name {{ a.display_name }} &mdash; delete @{{ a.handle }}?
+          {% else %}
+          Delete @{{ a.handle }} &mdash; sure?
+          {% endif %}
+        </button>
+        {% endif %}
+      </div>
+    </div>
+    <div class="identity-form-slot" id="identity-form-{{ a.id }}">
+      {% if open_actor_id == a.id %}{% include "partials/identity_form.html" %}{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+  <div class="identity-row identity-row-new">
+    <button type="button" class="btn btn-primary" data-identity-add
+            hx-get="/ui/settings/actors/form" hx-target="#identity-form-new" hx-swap="innerHTML">Add someone</button>
+    <div class="identity-form-slot" id="identity-form-new">
+      {% if open_new %}{% set it = none %}{% include "partials/identity_form.html" %}{% endif %}
+    </div>
+  </div>
+</div>
+{# The two API-access checkboxes live above this panel in settings.html, not
+   inside it; creating the FIRST key flips both on (services/api_keys.py::
+   create_key), so a reply to a write re-sends them out-of-band. Only on a
+   reply -- on the page's own first paint this include runs with
+   `oob_toggles` off, or the ids would appear twice. #}
+{% if oob_toggles %}
+<input type="checkbox" id="api-keys-require-reads" name="on" value="1"
+       {% if api_require_reads %}checked{% endif %}
+       hx-post="/ui/settings/api-keys/require-reads" hx-trigger="change" hx-swap="none"
+       hx-swap-oob="true">
+<input type="checkbox" id="api-keys-require-writes" name="on" value="1"
+       {% if api_require_writes %}checked{% endif %}
+       hx-post="/ui/settings/api-keys/require-writes" hx-trigger="change" hx-swap="none"
+       hx-swap-oob="true">
+{% endif %}

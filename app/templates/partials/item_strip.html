@@ -1,0 +1,109 @@
+{# The project half of a card's editor -- everything a Note itself has no
+   notion of (see services/projects.py's own module docstring): bucket,
+   dates, priority, assignee, milestone, estimate and dependencies. Included
+   by note_editor_modal.html only when note.kind == "item".
+
+   `data-no-autosave`: nothing in here is editor content, and none of it
+   wires into notes.js's autosave listeners -- wirePanel's own `schedule` is
+   attached to the title input, the tags input and the editor body only (see
+   notes.js), never anything inside this strip, so a field change here can
+   never bump the note's own `updated_at`. Each control posts straight to
+   /ui/projects/items/{id}/field and swaps only this strip -- see
+   ui_set_item_field in ui.py.
+
+   Two-column grid, label above control, 8px gaps throughout -- see
+   BRIEF_6A_projects_polish.md's own finding on this strip. "Open project"
+   lives in the header now, a text link beside the strip's own name, not a
+   button floating loose below the dependency row it used to sit under. #}
+<div id="item-strip" class="item-strip" data-no-autosave>
+  <div class="item-strip-head">
+    <span class="item-strip-head-label">Item details</span>
+    <a class="item-strip-open" href="/projects?project={{ strip_project.id }}">Open project</a>
+  </div>
+  <div class="item-strip-grid">
+    <label class="item-strip-field">
+      <span>Bucket</span>
+      <select name="value" data-item-bucket hx-post="/ui/projects/items/{{ item.id }}/field"
+              hx-target="#item-strip" hx-swap="outerHTML" hx-vals='{"field": "bucket_id"}'>
+        {% for b in buckets %}
+        <option value="{{ b.id }}" {% if b.id == item.bucket_id %}selected{% endif %}>{{ b.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="item-strip-field">
+      <span>Priority</span>
+      <select name="value" hx-post="/ui/projects/items/{{ item.id }}/field"
+              hx-target="#item-strip" hx-swap="outerHTML" hx-vals='{"field": "priority"}'>
+        {% for p in priorities %}
+        <option value="{{ p }}" {% if p == item.priority %}selected{% endif %}>{{ p | capitalize }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {# Each option names who the actor actually IS -- colour if set, the
+       display name, and the handle too when it differs from the name --
+       rather than the bare display_name this used to show, which read
+       identically for "alex" and "Alex" and gave no way to tell two agents
+       with the same display name apart. One flat list (v1.41): people and
+       agents are the same thing here, and Actor.kind's one remaining job is
+       the feed's AGENT badge (see services/actors.py::is_agent) -- the
+       People/AI agents <optgroup> split this used to draw was a second
+       reader of that flag. The value stays the plain handle, so the htmx
+       post this select already made is unchanged. #}
+    {# A div, not a label: the picker's dropdown rows are clickable, and a
+       click inside a label would be re-aimed at its input. The picker itself
+       (static/assignee_picker.js) posts the choice to the same field route. #}
+    <div class="item-strip-field">
+      <span>Assignee</span>
+      <div data-assignee-picker data-assign-item="{{ item.id }}"
+           data-current-name="{{ item.assignee.display_name if item.assignee else '' }}"></div>
+    </div>
+    <label class="item-strip-field item-strip-check">
+      <input type="checkbox" name="value" value="1" {% if item.milestone %}checked{% endif %}
+             hx-post="/ui/projects/items/{{ item.id }}/field" hx-target="#item-strip" hx-swap="outerHTML"
+             hx-vals='{"field": "milestone"}' hx-trigger="change">
+      <span>Milestone</span>
+    </label>
+    <label class="item-strip-field">
+      <span>Start</span>
+      <input type="date" name="value" value="{{ item.start_date.isoformat() if item.start_date else '' }}"
+             hx-post="/ui/projects/items/{{ item.id }}/field" hx-target="#item-strip" hx-swap="outerHTML"
+             hx-vals='{"field": "start_date"}' hx-trigger="change">
+    </label>
+    <label class="item-strip-field">
+      <span>Due</span>
+      <input type="date" name="value" value="{{ item.due_date.isoformat() if item.due_date else '' }}"
+             hx-post="/ui/projects/items/{{ item.id }}/field" hx-target="#item-strip" hx-swap="outerHTML"
+             hx-vals='{"field": "due_date"}' hx-trigger="change">
+    </label>
+    <label class="item-strip-field">
+      <span>Estimate (h)</span>
+      <input type="number" name="value" min="0" step="0.5"
+             value="{{ item.estimate_hours if item.estimate_hours is not none else '' }}"
+             hx-post="/ui/projects/items/{{ item.id }}/field" hx-target="#item-strip" hx-swap="outerHTML"
+             hx-vals='{"field": "estimate_hours"}' hx-trigger="change">
+    </label>
+    <div class="item-strip-field item-strip-deps">
+      <span>Blocked by</span>
+      <div class="item-strip-deps-row">
+        {% for dep in deps.blocked_by %}
+        <span class="chip item-strip-dep">
+          {{ (dep.from_item.note.title if dep.from_item.note else None) or ('item ' ~ dep.from_item_id) }}
+          <button type="button" class="item-strip-dep-x" aria-label="Remove dependency"
+                  hx-post="/ui/projects/items/{{ item.id }}/deps/{{ dep.from_item_id }}/delete"
+                  hx-target="#item-strip" hx-swap="outerHTML">&#10005;</button>
+        </span>
+        {% endfor %}
+        {% if not deps.blocked_by %}<span class="item-strip-deps-none">None</span>{% endif %}
+        {% if sibling_items %}
+        <select name="blocker_id" hx-post="/ui/projects/items/{{ item.id }}/deps"
+                hx-target="#item-strip" hx-swap="outerHTML" hx-trigger="change">
+          <option value="">+ Add dependency&hellip;</option>
+          {% for sib in sibling_items %}
+          <option value="{{ sib.id }}">{{ (sib.note.title if sib.note else None) or ('item ' ~ sib.id) }}</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>

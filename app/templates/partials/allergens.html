@@ -1,0 +1,42 @@
+{# Pollen index and air quality. Absent entirely when neither source answered --
+   a blank "Allergens: --" panel is worse than no panel, because it reads as
+   "nothing in the air" rather than "we don't know". #}
+{% if allergens and allergens.available %}
+<section class="forecast-panel allergen-panel">
+  <h2 class="section-subhead">Allergens &amp; air
+    {% if allergens.stale %}<span class="stale-badge">cached</span>{% endif %}
+  </h2>
+  <div class="allergen-row">
+    {% if allergens.pollen %}
+    <div class="allergen-card allergen-{{ allergens.pollen.level | slug_class }}">
+      <div class="allergen-label">Pollen</div>
+      <div class="allergen-value">{{ allergens.pollen.index }}<span class="allergen-scale">/12</span></div>
+      <div class="allergen-level">{{ allergens.pollen.level }}</div>
+      {% if allergens.pollen.triggers %}
+      <div class="allergen-triggers">
+        {% for t in allergens.pollen.triggers %}<span class="allergen-trigger">{{ t }}</span>{% endfor %}
+      </div>
+      {% endif %}
+      {% if allergens.pollen.tomorrow_index is not none %}
+      <div class="allergen-tomorrow">
+        Tomorrow {{ allergens.pollen.tomorrow_index }} &middot; {{ allergens.pollen.tomorrow_level }}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if allergens.air %}
+    <div class="allergen-card allergen-{{ allergens.air.level | slug_class }}">
+      <div class="allergen-label">Air quality</div>
+      <div class="allergen-value">{{ allergens.air.aqi }}<span class="allergen-scale"> AQI</span></div>
+      <div class="allergen-level">{{ allergens.air.level }}</div>
+      <div class="allergen-triggers">
+        {% if allergens.air.pm2_5 is not none %}<span class="allergen-trigger">PM2.5 {{ allergens.air.pm2_5 }}</span>{% endif %}
+        {% if allergens.air.pm10 is not none %}<span class="allergen-trigger">PM10 {{ allergens.air.pm10 }}</span>{% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  <p class="strip-note">Pollen index 0&ndash;12 from pollen.com &middot; US AQI from Open-Meteo.</p>
+</section>
+{% endif %}

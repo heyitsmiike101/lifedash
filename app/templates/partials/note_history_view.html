@@ -1,0 +1,21 @@
+{# The history overlay's detail view -- GET /ui/notes/{id}/history/{rev_id}.
+   rev_body goes through note_markdown_cards, the exact filter a note tile's
+   read-only rendering uses (services/markdown.py escapes first and builds
+   every tag itself -- see its module docstring) -- a revision is old user-
+   or agent-written content, not safe by virtue of being history.
+
+   Restore is a plain button, not a <form> -- notes.js posts it with fetch
+   and follows the HX-Redirect, same as Duplicate does.
+
+   BRIEF_10I item 2: rev_title is an h2, not an h3 -- this fragment is
+   injected straight into the note modal (the history overlay), whose
+   nearest heading above it is the page's own h1, so an h3 here skipped a
+   level. #}
+<div class="note-history-detail">
+  <button type="button" class="btn btn-secondary note-history-back" data-history-back>&larr; Back</button>
+  {% if rev_title %}<h2 class="note-history-title">{{ rev_title }}</h2>{% endif %}
+  <div class="note-history-rendered note-rich">{{ rev_body | note_markdown_cards }}</div>
+  <div class="note-history-actions">
+    <button type="button" class="btn btn-primary" data-history-restore="{{ rev_id }}">Restore this version</button>
+  </div>
+</div>

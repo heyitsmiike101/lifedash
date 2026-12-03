@@ -1,0 +1,27 @@
+{# The history overlay's list view -- GET /ui/notes/{id}/history, injected
+   into the overlay body by notes.js's openHistoryViewer. Newest first: a
+   history panel answers "what did this used to say", and the most recent
+   past state is the one somebody opens this to check first.
+
+   Server-rendered and escaped like the file-viewer's own preview partial
+   (see ui_media_preview) -- safe to inject via innerHTML, which is exactly
+   what notes.js does with it. Nothing here is a <form>; every row is a
+   plain button notes.js wires with fetch, same as the rest of this app
+   (see CLAUDE.md on why no page here submits a real one). #}
+{% if revisions %}
+<ul class="note-history-list">
+  {% for rev in revisions %}
+  <li>
+    <button type="button" class="note-history-row" data-history-rev="{{ rev.id }}">
+      <span class="note-history-when">{{ rev.saved_at | relative_time }}</span>
+      <span class="note-history-device">{{ rev.device }}</span>
+      <span class="note-history-source">{{ rev.source }}</span>
+      <span class="note-history-hint">{{ rev.hint }}</span>
+    </button>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="note-history-empty">No history yet -- edits that change the title or
+  body will start showing up here.</p>
+{% endif %}

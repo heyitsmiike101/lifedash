@@ -1,0 +1,115 @@
+{# Calendar view: a server-rendered Mon-Sun month grid, always six rows (see
+   ui.py's own _calendar_weeks) so the grid never resizes between months.
+   Every cell's chips come straight out of `calendar` (projects_svc.calendar,
+   already hidden-tags aware) keyed by ISO due_date -- a milestone with no due
+   date but a start_date is folded in below under that date instead, since
+   there is otherwise nowhere on this grid for it to appear.
+
+   Prev/Next/Today are plain hx-get links into #projects-body, the same
+   "one fragment, every write (or, here, every navigation)" contract every
+   other Projects view keeps -- see ui_projects_body in ui.py, which this
+   reuses rather than a bespoke calendar-only route.
+
+   Drag-to-reschedule: each cell's chips live in their own
+   `.calendar-chip-list[data-sortable][data-date]`, one SortableJS instance
+   per list, all sharing `group: "calendar"` (projects.js) so a chip can be
+   dragged from one day's list into another's. Dropping posts due_date (the
+   TARGET cell's own date) plus keep_duration=1 to /ui/projects/items/{id}/dates
+   -- the start-date shift that preserves the item's span is computed
+   SERVER-side there, not client-side, so two chips dragged back to back
+   never race each other over a client-guessed start date. #}
+{% set month_names = ["January","February","March","April","May","June",
+                       "July","August","September","October","November","December"] %}
+{# `calendar` (projects_svc.calendar()) is already {iso date: [item, ...]},
+   keyed by due_date -- or, for a milestone with none, its start_date (see
+   that function's own docstring) -- so a cell below just looks its own date
+   up in it directly; no template-side reshaping needed. #}
+
+<div class="calendar-toolbar">
+  <div class="calendar-nav" role="group" aria-label="Month">
+    <button type="button" class="btn btn-secondary calendar-nav-btn" aria-label="Previous month"
+            hx-get="/ui/projects/{{ project.id }}/body?view=calendar&month={{ calendar_prev }}"
+            hx-target="#projects-body" hx-swap="outerHTML">&larr;</button>
+    <strong class="calendar-title">{{ month_names[calendar_month - 1] }} {{ calendar_year }}</strong>
+    <button type="button" class="btn btn-secondary calendar-nav-btn" aria-label="Next month"
+            hx-get="/ui/projects/{{ project.id }}/body?view=calendar&month={{ calendar_next }}"
+            hx-target="#projects-body" hx-swap="outerHTML">&rarr;</button>
+  </div>
+  <button type="button" class="btn btn-primary"
+          hx-get="/ui/projects/{{ project.id }}/body?view=calendar"
+          hx-target="#projects-body" hx-swap="outerHTML">Today</button>
+</div>
+
+<div class="calendar-grid" data-project-id="{{ project.id }}" data-view="calendar">
+  {% for label in ("Mon","Tue","Wed","Thu","Fri","Sat","Sun") %}
+  <div class="calendar-weekday{% if label in ('Sat', 'Sun') %} is-weekend{% endif %}">{{ label }}</div>
+  {% endfor %}
+
+  {% for week in calendar_weeks %}
+    {% for d in week %}
+    {% set iso = d.isoformat() %}
+    {% set items = calendar.get(iso, []) %}
+    <div class="calendar-cell{% if d.month != calendar_month %} is-other-month{% endif %}{% if d == calendar_today %} is-today{% endif %}{% if d.weekday() >= 5 %} is-weekend{% endif %}"
+         data-date="{{ iso }}">
+      <span class="calendar-date">{{ d.day }}</span>
+      {# Phone only (app.css). At 375 a cell is 47px wide: a chip's title is
+         unreadable in it and its 3px of remaining width is not a drag
+         handle either, so the chips become priority dots and THIS button --
+         covering the whole cell, which is the only tap target a thumb can
+         reliably hit at that size -- opens the day's own sheet instead
+         (projects.js clones the cell's real chip buttons into it, so the
+         items you tap there are the same hx-posting buttons, not a second
+         copy of them the server had to render 42 times). Off entirely above
+         700px, where a chip is legible and draggable in place. #}
+      <button type="button" class="calendar-day-open" data-day-open="{{ iso }}"
+              aria-label="{{ items | length }} item{{ '' if items | length == 1 else 's' }} on {{ iso }}"></button>
+      <div class="calendar-chip-list" data-sortable data-date="{{ iso }}">
+      {# Every item, not the first three: a cell still SHOWS three (the ones
+         past that wear .calendar-chip-overflow, which is display:none in
+         both layouts), but the phone's day sheet clones this list and has
+         to be able to show the whole day -- "+2 more" is a desktop answer
+         to a full cell, and there is no room for it at 375. The hidden ones
+         are not draggable either way; the calendar's own drop handler posts
+         only the TARGET date (projects.js::moveChip), never an index, so a
+         non-rendered sibling can't shift anything. #}
+      {% for it in items %}
+      {# The cell's own position already says which day this is due -- the
+         tooltip is where the humanised label earns its keep instead of
+         repeating the ISO date the grid already places the chip under. #}
+      <button type="button" class="calendar-chip{% if loop.index0 >= 3 %} calendar-chip-overflow{% endif %}"
+              title="{{ it.title or ('item ' ~ it.id) }}{% if it.due_date %} — {{ it.due_date | due_label(today_date) }}{% endif %}"
+              data-item-id="{{ it.id }}"
+              hx-post="/ui/notes/{{ it.note_id }}/editing" hx-target="#note-modal" hx-swap="innerHTML">
+        {% if it.priority != "none" %}<span class="calendar-chip-dot priority-{{ it.priority }}"></span>{% endif %}
+        {% if it.milestone %}<span class="calendar-chip-milestone" aria-hidden="true">&#9670;</span>{% endif %}
+        <span class="calendar-chip-title">{{ it.title or ('item ' ~ it.id) }}</span>
+      </button>
+      {% endfor %}
+      </div>
+      {% if items | length > 3 %}
+      <a class="calendar-more" href="/projects?project={{ project.id }}&view=list&due={{ iso }}">
+        +{{ items | length - 3 }} more
+      </a>
+      {% endif %}
+    </div>
+    {% endfor %}
+  {% endfor %}
+</div>
+
+{# The phone day sheet -- empty until a cell is tapped; projects.js fills it
+   from that cell's own chips and runs htmx.process() over the clones so
+   each one still opens its item's editor. Kept OUT of the grid so the
+   grid's own SortableJS instances never see it. #}
+<div class="calendar-day-sheet" data-day-sheet hidden>
+  <div class="sheet-scrim" data-sheet-close aria-hidden="true"></div>
+  <div class="calendar-day-panel">
+    <div class="sheet-head">
+      <h2 class="sheet-title" data-day-sheet-title>Day</h2>
+      <button type="button" class="btn btn-secondary sheet-done" data-sheet-close>Done</button>
+    </div>
+    <div class="calendar-day-list" data-day-sheet-list></div>
+  </div>
+</div>
+{# No multi-select here, so the bar itself never shows; it is the action
+   source for a chip's right-click menu (projects.js), same as Board/List. #}
+{% include "partials/projects_bulk_bar.html" %}

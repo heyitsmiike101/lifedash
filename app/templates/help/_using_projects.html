@@ -1,0 +1,106 @@
+<p>
+  Kanban boards, each one a set of columns ("buckets") holding cards
+  ("items"). Underneath, a card <em>is</em> a note &mdash; it opens in the
+  same editor as everything on the Notes page, so autosave, attachments,
+  history, colour and collaborative editing all just work on a card exactly
+  as they do on a note. What Projects adds on top is what a note has no
+  notion of: which board and column a card sits in, its dates, priority,
+  who it's assigned to, and what it's blocked by.
+</p>
+
+{# Slice 9G: same fold as Notes/Posts/Settings -- see that file's own
+   comment on why the drawer starts short and /guide (expanded=True) doesn't. #}
+<details{% if expanded %} open{% endif %}>
+<summary>Everything on this page</summary>
+
+<ul>
+  <li>With no project chosen, the page is a <strong>grid of boards</strong> &mdash;
+    name, a progress bar (done/total live cards) and an "Open" click. <strong>+
+    New project</strong> seeds three columns (Backlog, Doing, Done) so a fresh
+    board is never an empty shell.</li>
+  <li>Inside a board, four tabs: <strong>Board</strong> (drag a card between
+    columns, or a column itself by its own header), <strong>List</strong>
+    (every card as a sortable table row, with inline bucket/priority/date
+    editors), <strong>Gantt</strong>, and <strong>Calendar</strong>.</li>
+  <li>Click a column's title to rename it in place (<kbd>Enter</kbd> saves,
+    <kbd>Esc</kbd> reverts); to rename a card the same way press <kbd>F2</kbd>
+    on a focused card, or use its pencil &mdash; a click on the card opens it
+    at once. <kbd>Alt</kbd>+arrow keys move a focused
+    card: left/right between columns, up/down within one.</li>
+  <li>A column's kebab menu sets a <strong>WIP limit</strong>
+    (a soft warning, never a lock &mdash; a column over its limit just turns
+    red), marks it as the board's <strong>Done</strong> column, or deletes it
+    (its cards move to whichever column you pick first).</li>
+  <li><strong>+ Add</strong> at the bottom of a column creates a card and
+    opens its editor immediately &mdash; the same instant-create Notes' own
+    "Start a note" line uses. Closing it empty discards it without a trace.</li>
+  <li>Opening a card adds a strip below its body: bucket, start/due dates,
+    priority, assignee (type a name to pick someone, or add a new person
+    right there), a milestone toggle, an estimate, and which other
+    cards on this board it's <strong>blocked by</strong>. None of it touches
+    the note's own autosave.</li>
+  <li><strong>Gantt</strong> draws every dated card as a bar &mdash; drag
+    either end to reschedule it, drag the whole bar to shift both dates at
+    once. Day/Week/Month zoom and the dependency arrows are all here; an
+    undated card waits in the <strong>Unscheduled</strong> tray below the
+    chart until you give it dates (or click <strong>Schedule</strong> for a
+    quick three-day default). A card's popup lists what blocks it, each with
+    its own remove &times;; adding a new one is the small form above the
+    chart. A milestone draws as a short diamond-tinted bar; Done cards dim;
+    overdue ones get a red outline.</li>
+  <li><strong>Calendar</strong> is a plain month grid, one cell per day, up
+    to three cards each (a <strong>+N more</strong> link opens List filtered
+    to that day). A card sits on its due date; a milestone with no due date
+    sits on its start date instead. Prev/Next/Today move the month without
+    leaving the page.</li>
+  <li>A due or overdue card shows up on the <strong>Home</strong> page's
+    Projects card and in the sidebar badge, the same hidden-tags courtesy
+    every other list in this app extends.</li>
+  <li>Board and List share a <strong>Filter &#9662;</strong> bar above the
+    columns/table &mdash; assignee, priority, tags, due (overdue, this week,
+    or no date) and a title search, each a chip that turns into a removable
+    one once active. Filters are ordinary links (bookmarkable, work with the
+    back button) and this device remembers the last set you used on THIS
+    board, per project.</li>
+  <li><strong>Group by</strong> (Board only) reshapes the columns into
+    swimlanes &mdash; None, Priority, Assignee or Tag, one horizontal lane
+    per value with the same columns repeated inside each. Dragging a card
+    into a different Priority or Assignee lane changes that field, on top of
+    whatever column it landed in; Tag lanes are read-only for the lane
+    itself (a card can carry several tags at once) &mdash; dragging one
+    between tag lanes just moves it like an ordinary drag.</li>
+  <li><strong>Multi-select</strong>: Shift+click a card, or the checkbox it
+    grows on hover (in List, the checkbox at the start of each row), to select
+    it. Switching project or view clears the selection; a floating bar at the bottom then offers
+    <strong>Move to</strong>, <strong>Set priority</strong>,
+    <strong>Assign</strong>, <strong>+ tag</strong>, <strong>Mark done</strong>
+    and <strong>Delete</strong> (to Trash, same as the editor's Delete; click
+    twice to confirm) for every selected card at once. After a Delete,
+    an <strong>Undo</strong> button on the toast brings the cards back for a
+    few seconds. <kbd>Esc</kbd>, or a click anywhere outside the selected
+    cards, clears the selection; clicking a card's title still opens it.</li>
+  <li><strong>Right-click</strong> a card (Board, List or Calendar), or press
+    <kbd>Shift</kbd>+<kbd>F10</kbd> on a focused one, or long-press it on a
+    phone, for a quick menu: Open, Rename, Mark done, Move to, Set priority,
+    Assign, Add tag and Delete (with Undo). On a selected card it acts on the
+    whole selection.</li>
+  <li><strong>Column width</strong> (in the project's &#8942; menu) makes the
+    columns narrower or wider; it is saved on the project, so every device
+    sees it. A board wider
+    than the window scrolls sideways with the scrollbar at the bottom, or by
+    dragging empty space in or between columns.</li>
+  <li>A column with no cards shows a faint <strong>No cards</strong> hint;
+    drag a card onto it as usual.</li>
+  <li>The checkbox left of a card's title in its editor marks it done: it
+    moves the card to the Done column, and unticking moves it back.</li>
+  <li>The <strong>+ Add</strong> button in the header (or the <kbd>n</kbd>
+    key, when nothing else has focus) opens a quick popover &mdash; a title,
+    a bucket and an optional due date &mdash; that creates a card straight
+    on the board with no editor to close first. It stays open after each add
+    (title cleared and focused) so you can enter several in a row;
+    <kbd>Esc</kbd> closes it.</li>
+  <li><strong>Comfortable / Compact</strong> (Board only) toggles how much
+    of a card's own chip row shows; Compact keeps only the priority dot and
+    the due date.</li>
+</ul>
+</details>

@@ -1,0 +1,42 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_weather.html" %}
+{% endblock %}
+
+{% block connect %}
+<p>Weather has no inbound integration of its own -- it's read-only, drawn
+straight from NOAA/NHC on your home coordinates.</p>
+<ul>
+  <li>An <strong>assessed storm</strong> that crosses your threat threshold
+    shows up in the sidebar badge and on the Home page's own summary, the
+    same "hidden tags"-style courtesy every list in this app extends.</li>
+  <li>Your home <strong>location</strong> (Settings &rarr; Location) drives
+    both the forecast and the hurricane closest-approach math for every
+    page, not just this one.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p>Read-only, no key required unless this install has turned reads on.</p>
+<pre><code>curl -s $BASE/api/v1/weather/current</code></pre>
+<p>Returns assessed active storms (closest approach, NHC track-error-adjusted
+distance, threat level) plus active NWS alerts for the home location. Never
+errors even if NOAA is unreachable -- check the <code>stale</code> field
+instead of treating a timeout as "no weather".</p>
+<p>Location lives at <code>/api/v1/settings/location</code> (also
+<code>r</code>): a <strong>read</strong> needs a key with <code>r</code> on
+any one resource, since it doesn't touch resource-specific data itself.</p>
+<p><strong>Or use MCP:</strong> <code>lifedash_weather_current</code>, same
+read, same server. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Command palette, from any page</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close this drawer</td></tr>
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_lists.html" %}
+{% endblock %}
+
+{% block connect %}
+<p>Nothing links to a list yet — no <code>#</code> reference, no "Attach
+to…" the way Notes, Posts and Projects reach each other. A list is its own
+thing for now.</p>
+{% endblock %}
+
+{% block let_ai_in %}
+<p>Scope: <code>lists: r</code> to read, <code>w</code> to write.
+<a href="/settings#api-keys-panel">Create a key</a> if this install requires
+one.</p>
+<pre><code>curl -s $BASE/api/v1/lists
+curl -s -X POST $BASE/api/v1/lists \
+  -H "Authorization: Bearer $LIFEDASH_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Groceries", "kind": "shopping"}'
+curl -s -X POST $BASE/api/v1/lists/1/items \
+  -H "Authorization: Bearer $LIFEDASH_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "milk"}'</code></pre>
+<p>A shopping item's <code>category</code> is inferred on create; checking one
+off applies whatever this list's own completed-action setting says.</p>
+<p>Deleting a list moves it to Trash rather than removing it outright:
+<code>PATCH $BASE/api/v1/lists/1 -d '{"trashed": true}'</code> (<code>false</code>
+restores it); <code>DELETE $BASE/api/v1/lists/1</code> is the real, permanent
+delete.</p>
+<p><strong>Or use MCP</strong> instead of curl: <code>lifedash_lists_list</code>,
+<code>lifedash_lists_create</code>, <code>lifedash_list_items_create</code> and
+friends -- same scopes, same server. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Enter</kbd></td><td>Add whatever's in the box</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close a popover or the autocomplete menu</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Command palette, from any page</td></tr>
+  </tbody>
+</table>
+{% endblock %}

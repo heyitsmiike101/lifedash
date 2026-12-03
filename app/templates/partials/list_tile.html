@@ -1,0 +1,11 @@
+{# One board tile in the /lists grid -- name, kind badge, open/total, and a
+   colour band like a project tile (see section_projects.html's own grid). #}
+<a id="list-tile-{{ t.board.id }}"
+   class="list-tile{% if t.board.color %} list-tile-{{ t.board.color }}{% endif %}"
+   href="/lists?board={{ t.board.id }}" data-list-tile="{{ t.board.id }}">
+  <span class="list-tile-name">{{ t.board.name }}</span>
+  <span class="list-tile-meta">
+    <span class="list-tile-kind">{{ 'Shopping' if t.board.kind == 'shopping' else 'To-do' }}</span>
+    <span class="list-tile-count">{{ t.open_count }}/{{ t.total_count }}</span>
+  </span>
+</a>

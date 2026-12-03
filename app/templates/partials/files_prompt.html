@@ -1,0 +1,50 @@
+{# Rename / new folder / confirm delete, in the same backdrop+panel shell the
+   note editor uses. Delete still gets a real confirmation even though it has
+   been trash-backed (nas.py's TRASH_DIR, 30 days) for a while now: the share
+   holds the only copy of things, and "I can dig it back out of the trash" is
+   a recovery, not a reason to make losing it easy. #}
+<div class="note-modal-backdrop" data-files-prompt>
+  <div class="note-modal-panel files-prompt-panel">
+    <h2 class="files-prompt-title">{{ title }}</h2>
+
+    {% if kind == 'delete' %}
+    <p class="files-prompt-body">
+      {% if is_batch %}
+      Move {{ count }} file{{ '' if count == 1 else 's' }} to trash?
+      {% else %}
+      Delete <strong>{{ name }}</strong>{% if is_dir %} and everything in it{% endif %}?
+      It moves to the share's trash, restorable for 30 days.
+      {% endif %}
+    </p>
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary" data-files-prompt-cancel>Cancel</button>
+      {% if is_batch %}
+      {# The paths being confirmed are the client's current selection, which
+         this server-rendered dialog was never told -- `vals` above carries
+         only the host. files.js wires this button itself (see
+         data-files-batch-delete-submit), reading the live selection at click
+         time and posting `path` once per selected file, rather than a
+         baked-in hx-vals JSON string the way every other prompt submit here
+         works. #}
+      <button type="button" class="btn btn-danger"
+              data-files-batch-delete-submit data-files-prompt-submit>Delete</button>
+      {% else %}
+      <button type="button" class="btn btn-danger"
+              hx-post="/ui/files/delete" hx-target="#files-pane" hx-swap="outerHTML"
+              hx-vals='{{ vals }}' data-files-prompt-submit>Delete</button>
+      {% endif %}
+    </div>
+
+    {% else %}
+    <input class="files-prompt-input" type="text" name="name" value="{{ value }}"
+           data-files-prompt-input aria-label="{{ title }}" autocomplete="off">
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary" data-files-prompt-cancel>Cancel</button>
+      <button type="button" class="btn btn-primary"
+              hx-post="{{ action }}" hx-target="#files-pane" hx-swap="outerHTML"
+              hx-include="[data-files-prompt-input]"
+              hx-vals='{{ vals }}' data-files-prompt-submit>{{ submit }}</button>
+    </div>
+    {% endif %}
+  </div>
+</div>

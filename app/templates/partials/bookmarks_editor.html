@@ -1,0 +1,61 @@
+{# The whole page as editable rows. Rendered by the server, not built in the
+   browser, for one reason that matters: every row carries the id of the row it
+   came from, and a save that reconciles by id is what lets a star, and the date
+   something was added, survive a rename or a drag into another category. After
+   a save the server sends this back so the rows created a moment ago learn
+   their new ids -- without that, saving twice would file everything twice. #}
+<div class="bm-editor-rows" data-bm-editor>
+  {% for c in categories %}
+  <div class="bm-cat" data-bm-cat data-id="{{ c.id }}">
+    <div class="bm-cat-head">
+      <span class="bm-handle" draggable="true" data-bm-cat-handle
+            title="Drag to reorder" aria-hidden="true">&#10303;</span>
+      {# Arrows beside the drag handle (slice 12F) -- disabled state and
+         aria-label are both correct on first paint (loop.first/loop.last,
+         the category's own name), and bookmarks.js's updateMoveButtons()
+         keeps them right after any drag/add/delete/move from here on. #}
+      <span class="bm-move-group">
+        <button type="button" class="bm-move-btn" data-bm-cat-move="up"
+                aria-label="Move {{ c.name }} up" {% if loop.first %}disabled{% endif %}>&#8593;</button>
+        <button type="button" class="bm-move-btn" data-bm-cat-move="down"
+                aria-label="Move {{ c.name }} down" {% if loop.last %}disabled{% endif %}>&#8595;</button>
+      </span>
+      <input class="bm-cat-name" type="text" value="{{ c.name }}"
+             placeholder="Category" aria-label="Category name" autocomplete="off">
+      <button type="button" class="btn btn-secondary bm-x" data-bm-del-cat
+              title="Remove this category and its bookmarks">Remove</button>
+    </div>
+    <div class="bm-rows" data-bm-rows>
+      {% for b in c.bookmarks %}
+      <div class="bm-row" data-bm-row data-id="{{ b.id }}"
+           data-type="{{ 'info' if b.info else 'url' }}">
+        <span class="bm-handle" draggable="true" data-bm-row-handle
+              title="Drag to reorder" aria-hidden="true">&#10303;</span>
+        <span class="bm-move-group">
+          <button type="button" class="bm-move-btn" data-bm-row-move="up"
+                  aria-label="Move {{ b.name }} up" {% if loop.first %}disabled{% endif %}>&#8593;</button>
+          <button type="button" class="bm-move-btn" data-bm-row-move="down"
+                  aria-label="Move {{ b.name }} down" {% if loop.last %}disabled{% endif %}>&#8595;</button>
+        </span>
+        <input class="bm-row-name" type="text" value="{{ b.name }}"
+               placeholder="Name" aria-label="Bookmark name" autocomplete="off">
+        {# ONE field for two meanings, flipped by the checkbox beside it. Two
+           fields would mean a row that can be filled in twice and a rule about
+           which one wins. #}
+        <input class="bm-row-value" type="text"
+               value="{{ b.info if b.info else b.url }}"
+               placeholder="{{ 'value to copy' if b.info else 'https://…' }}"
+               aria-label="Address or value" autocomplete="off" spellcheck="false">
+        <label class="bm-row-kind" title="Hold a value to copy instead of a link">
+          <input type="checkbox" data-bm-is-info {% if b.info %}checked{% endif %}>
+          Value
+        </label>
+        <button type="button" class="bm-x-small" data-bm-del-row
+                title="Remove this bookmark" aria-label="Remove {{ b.name }}">&times;</button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" class="bm-add-row" data-bm-add-row>+ Bookmark</button>
+  </div>
+  {% endfor %}
+</div>

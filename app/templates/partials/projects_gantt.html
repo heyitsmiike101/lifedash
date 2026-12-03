@@ -1,0 +1,121 @@
+{# Gantt view: the chart itself is drawn client-side (projects.js, Frappe
+   Gantt over #gantt-chart, data fetched from /ui/projects/{id}/gantt.json --
+   see that route's own docstring for why JSON rather than embedding the
+   tasks in this template). Everything below is server-rendered as usual:
+   the mode/Today toolbar, the "Add dependency" form, and the Unscheduled
+   tray (straight off `gantt.unscheduled`, already computed by
+   _projects_context alongside `gantt.tasks`). #}
+<div class="gantt-view" data-project-id="{{ project.id }}" data-view="gantt" data-mode="{{ gantt_mode }}">
+  <div class="gantt-toolbar">
+    <div class="gantt-modes" role="group" aria-label="Zoom">
+      {% for m in ("Day", "Week", "Month") %}
+      <button type="button" class="chip gantt-mode-btn{% if gantt_mode == m %} is-active{% endif %}"
+              data-mode="{{ m }}">{{ m }}</button>
+      {% endfor %}
+    </div>
+    <button type="button" class="btn btn-secondary gantt-today-btn">Today</button>
+
+    {% if gantt_items | length > 1 %}
+    <form class="gantt-dep-form" id="gantt-dep-form">
+      <select name="from_item" aria-label="Blocking item" required>
+        <option value="" selected disabled>Blocking item&hellip;</option>
+        {% for it in gantt_items %}
+        <option value="{{ it.id }}">{{ it.title or ('item ' ~ it.id) }}</option>
+        {% endfor %}
+      </select>
+      <span aria-hidden="true">blocks</span>
+      <select name="to_item" aria-label="Blocked item" required>
+        <option value="" selected disabled>Blocked item&hellip;</option>
+        {% for it in gantt_items %}
+        <option value="{{ it.id }}">{{ it.title or ('item ' ~ it.id) }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-secondary">Add dependency</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <div id="gantt-chart" class="gantt-chart" data-json-url="/ui/projects/{{ project.id }}/gantt.json"></div>
+
+  {# ------------------------------------------------------------ phone
+     Slice 12D. A Frappe chart is a mouse instrument: projects.js already
+     hands it `readonly: true` under 600px, and at 375 the grid itself shows
+     about six days of an eight-week plan with the task names scrolled off
+     to the left -- a phone visitor to this view used to see an empty grid
+     and a dashed CSS ::before apologising for it, and learned nothing about
+     their own schedule at all.
+
+     So the phone gets the SAME data in the shape a phone can read: one row
+     per scheduled bar, in start order, with its window and its column, each
+     one opening the item's editor the way a board card does. It is still
+     read-only in the sense the brief means -- you re-date an item in its
+     own editor (or in List), not by dragging -- and this says so and points
+     at both, instead of leaving that to be discovered.
+
+     `gantt.tasks` is the exact list the chart draws from (services/
+     projects.py::gantt_rows), already sorted, already hidden-tags aware, so
+     this is a second RENDERING of that data, never a second query for it;
+     the chart above and this list can't disagree. Hidden above 700px in
+     app.css, where the real chart is the better answer. #}
+  <div class="gantt-phone">
+    <div class="gantt-phone-note">
+      <strong>Read-only on a phone.</strong>
+      Bars and dependency arrows need a pointer to drag. Every item below is
+      tappable &mdash; set its dates in the editor that opens, or use
+      <a href="/projects?project={{ project.id }}&view=list">List</a> for
+      inline date edits and <a href="/projects?project={{ project.id }}&view=calendar">Calendar</a>
+      to see the month.
+    </div>
+
+    <h2 class="gantt-phone-title">Scheduled &mdash; {{ gantt.tasks | length }}</h2>
+    {% if gantt.tasks %}
+    <div class="gantt-phone-list">
+      {% for t in gantt.tasks %}
+      <button type="button" class="gantt-phone-row{% if t.custom_class %} is-{{ t.custom_class }}{% endif %}"
+              hx-post="/ui/notes/{{ t._note_id }}/editing" hx-target="#note-modal" hx-swap="innerHTML">
+        <span class="gantt-phone-row-head">
+          {% if t.priority != "none" %}<span class="board-card-priority priority-{{ t.priority }}"></span>{% endif %}
+          <span class="gantt-phone-name">{{ t.name }}</span>
+        </span>
+        <span class="gantt-phone-meta">
+          <span class="gantt-phone-dates">
+            <time datetime="{{ t.start }}">{{ t.start | start_label(today_date) }}</time>
+            {% if t.end != t.start %}&rarr; <time datetime="{{ t.end }}">{{ t.end | due_label(today_date) }}</time>{% endif %}
+          </span>
+          {% if t.bucket %}<span class="chip chip-static">{{ t.bucket }}</span>{% endif %}
+          {% if t.progress %}<span class="gantt-phone-progress">{{ t.progress }}%</span>{% endif %}
+        </span>
+      </button>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="gantt-unscheduled-empty">Nothing on this board has a date yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="gantt-unscheduled">
+    {# h2, not h3: the board's own h1 is the project title (projects_body.html)
+       -- nothing on this view sits at h2, so h3 here was a skipped level. #}
+    <h2 class="gantt-unscheduled-title">Unscheduled &mdash; {{ gantt.unscheduled | length }}</h2>
+    {% if gantt.unscheduled %}
+    <div class="gantt-unscheduled-list">
+      {% for it in gantt.unscheduled %}
+      <div class="gantt-unscheduled-card">
+        <button type="button" class="gantt-unscheduled-open"
+                hx-post="/ui/notes/{{ it.note_id }}/editing" hx-target="#note-modal" hx-swap="innerHTML">
+          {% if it.priority != "none" %}<span class="board-card-priority priority-{{ it.priority }}"></span>{% endif %}
+          {{ it.title or ('item ' ~ it.id) }}
+        </button>
+        <button type="button" class="btn btn-secondary gantt-schedule-btn"
+                hx-post="/ui/projects/items/{{ it.id }}/dates" hx-target="#projects-body" hx-swap="outerHTML"
+                hx-vals='{"start_date": "{{ gantt_today }}", "due_date": "{{ gantt_default_due }}", "project": "{{ project.id }}", "view": "gantt"}'>
+          Schedule
+        </button>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="gantt-unscheduled-empty">Every item on this board has a date.</p>
+    {% endif %}
+  </div>
+</div>

@@ -1,0 +1,8 @@
+{
+  "name": "lifedash-webkit-check",
+  "private": true,
+  "description": "Dev-only: real-WebKit editing checks for the note editor. Not part of the app; nothing here ships. npm install && npx playwright install webkit, then tests/test_phase38_webkit_enter.py stops skipping.",
+  "dependencies": {
+    "playwright": "~1.62.1"
+  }
+}

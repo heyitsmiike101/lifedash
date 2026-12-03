@@ -1,0 +1,17 @@
+{# The sidebar's Posts badge, as its own OOB swap -- appended to every posts
+   wall render (a write's own response, and the wall's GET that pulse.js's
+   own apply() refetches on a poll that noticed the feed moved) so the rail
+   moves in the SAME swap the feed does, rather than waiting on the next full
+   navigation (see _badges' own docstring in ui.py for why that was stale)
+   or on this tab's next 10s pulse tick.
+
+   Same shape as _sidebar_oob.html's own per-section span (id, hx-swap-oob,
+   the badge-empty class at zero, never a literal "0") -- kept as its own
+   tiny partial rather than reusing that one wholesale, since that one loops
+   every nav section and needs `nav_sections` in its context, a page load's
+   worth of extra lookups a wall re-render has no other reason to pay for.
+   `unseen` is computed by the caller with posts_svc.unseen_count -- the same
+   hidden-tags-aware call _badges() itself makes, so a device hiding a tag
+   never sees this swap contradict its own full-render count. #}
+<span id="sidebar-badge-posts" hx-swap-oob="true"
+      class="badge{% if not unseen %} badge-empty{% endif %}">{{ unseen if unseen else '' }}</span>

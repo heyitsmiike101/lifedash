@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{# The deep-link target for a mention/reply/reaction's own inbox item and for
+   the feed card's own "open thread" arrow. Same post_card.html partial as
+   the wall, with thread=True (see ui.py::_post_card_ctx) so every reply at
+   every depth renders instead of the wall's own latest-two teaser. #}
+{% block title %}{{ post.title or (post.body | truncate(60, True, '')) or 'Post' }} · Life Dash{% endblock %}
+{% block content %}
+<div class="page-header post-thread-header">
+  <div>
+    {# "in Posts" -- the small breadcrumb a title-less legacy post's own
+       "Thread" fallback still needs a home for: the section's own display
+       title, not a hardcoded "Posts" a renamed section would leave wrong. #}
+    <a class="post-thread-crumb" href="/{{ section.slug }}">in {{ section.display_title }}</a>
+    <h1>{{ post.title or 'Thread' }}</h1>
+  </div>
+  <a class="btn btn-secondary" href="/{{ section.slug }}">&larr; Back to the feed</a>
+</div>
+<div class="post-feed post-thread">
+  {% include "partials/post_card.html" %}
+</div>
+
+{# Loaded lazily -- see partials/linked_panel.html's own comment. Under the
+   root card, not inside it: a react/reply swap re-renders the CARD's own
+   outerHTML (see post_card.html), and this has to survive that untouched. #}
+<div hx-get="/ui/links/post/{{ post.id }}" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
+{% endblock %}
+
+{% block page_scripts %}
+  {# Slice 6D: every reply/edit box on the thread is the note's own WYSIWYG
+     too -- same editor set as section_posts.html, same reason (see that
+     template's own comment). #}
+  <script src="/static/uploads.js?v={{ static_version }}"></script>
+  <script src="/static/notes_serialize.js?v={{ static_version }}"></script>
+  <script src="/static/paste_markdown.js?v={{ static_version }}"></script>
+  <script src="/static/fileview.js?v={{ static_version }}"></script>
+  <script src="/static/notes.js?v={{ static_version }}"></script>
+  <script src="/static/highlight.js?v={{ static_version }}"></script>
+  <script>
+  function wireAll(scope) {
+    if (window.lifedashNotes) window.lifedashNotes.wirePostRich(scope);
+  }
+  wireAll(document);
+  document.body.addEventListener("htmx:afterSettle", function (e) { wireAll(e.target); });
+
+  // Reply-toggle delegation only -- the thread page has no composer of its
+  // own tag machinery, just the same "click Reply, a box appears"
+  // behaviour section_posts.html's inline script gives the wall.
+  document.body.addEventListener("click", function (e) {
+    var toggle = e.target.closest("[data-post-reply-toggle]");
+    if (!toggle) return;
+    var id = toggle.dataset.postReplyToggle;
+    var box = document.querySelector('[data-post-reply-box="' + id + '"]');
+    if (!box) return;
+    box.hidden = !box.hidden;
+    if (!box.hidden) {
+      // Idempotent (wirePostRich checks data-post-rich-wired itself) --
+      // called again here so a box that somehow reached the page without
+      // ever getting wired (see HOUSE_RULES's "a reply loses its
+      // formatting") gets one more chance right at the point someone is
+      // about to type into it, instead of only at load/afterSettle time.
+      wireAll(box);
+      var richInput = box.querySelector("[data-post-rich-input]");
+      if (richInput) richInput.focus();
+    }
+  });
+
+  // Edit toggle -- same shape as Reply above, for the owner's own posts/replies.
+  // Renders the box's editor from the stored markdown via /ui/render on
+  // first open, exactly like section_posts.html's own edit toggle -- see
+  // that file's comment for why (never inject the stored markdown itself).
+  document.body.addEventListener("click", function (e) {
+    var toggle = e.target.closest("[data-post-edit-toggle]");
+    if (!toggle) return;
+    var id = toggle.dataset.postEditToggle;
+    var box = document.querySelector('[data-post-edit-box="' + id + '"]');
+    if (!box) return;
+    box.hidden = !box.hidden;
+    if (box.hidden) return;
+    wireAll(box);   // same defensive re-wire as the Reply toggle above
+    var rich = box.querySelector("[data-post-rich]");
+    var richInput = rich && rich.querySelector("[data-post-rich-input]");
+    var raw = box.querySelector("[data-post-raw-body]");
+    if (rich && richInput && raw && !rich.dataset.postRichRendered) {
+      rich.dataset.postRichRendered = "1";
+      var params = new URLSearchParams();
+      params.set("markdown", raw.value);
+      fetch("/ui/render", {
+        method: "POST", body: params,
+        headers: { "HX-Request": "true", "Content-Type": "application/x-www-form-urlencoded" },
+      }).then(function (r) { return r.text(); }).then(function (html) {
+        richInput.innerHTML = html;
+        var ed = rich.__lifedashPostEditor;
+        if (ed) ed.changed();
+        richInput.focus();
+      }).catch(function () {});
+    } else if (richInput) {
+      richInput.focus();
+    }
+  });
+
+  // Reply delete: arm-then-confirm, same shape as app.js's own key Revoke.
+  document.body.addEventListener("click", function (e) {
+    if (e.target.closest("[data-post-del-go]")) return;
+    var del = e.target.closest("[data-post-del]");
+    if (del) {
+      del.hidden = true;
+      var go = document.querySelector('[data-post-del-go="' + del.dataset.postDel + '"]');
+      if (go) go.hidden = false;
+      return;
+    }
+    document.querySelectorAll("[data-post-del-go]:not([hidden])").forEach(function (go) {
+      go.hidden = true;
+      var back = document.querySelector('[data-post-del="' + go.dataset.postDelGo + '"]');
+      if (back) back.hidden = false;
+    });
+  });
+  </script>
+{% endblock %}

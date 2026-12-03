@@ -1,0 +1,382 @@
+{% import "partials/note_fields.html" as fields %}
+{# One post, and up to two of its replies (all of them, on the thread page --
+   see ui.py::_post_card_ctx's own docstring on why `thread` changes that).
+
+   Modern-Reddit shape (slice 5D): a compact meta line above the title, a
+   rounded vote PILL (▲ score ▼) instead of the old separate 👍/👎 buttons, a
+   comments pill and a Share pill beside it, and every owner-only control that
+   used to sit loose in the header (Edit/Pin/Trash/Attach) folded into one
+   "⋯" overflow menu -- see HOUSE_RULES's own note that this slice restyles
+   without touching a single route or hx-target.
+
+   `hx-target="closest .post-card"` on every react/reply/pin/etc control,
+   rather than this article naming itself as the target the way the notes
+   wall's tiles do: a reply lives INSIDE this same <article> (see
+   .post-replies below, never a card of its own), so a reaction three levels
+   deep still has to redraw the one element that owns the whole thread's
+   card -- itself. #}
+{% macro reply_node(node, section, active_tag, active_author, query, thread, owner) %}
+{# One node of the thread page's own reply TREE, recursing over its own
+   children -- see services/posts.py::build_reply_tree's own docstring on why
+   the wall's teaser never calls this. The collapse line to the left is a
+   button, not a decoration: clicking it (or the "−" it carries) toggles
+   `.is-collapsed` on this very node, and app.js persists that in
+   sessionStorage keyed by the ROOT post's id so a pulse refresh doesn't
+   silently re-expand something you just folded away. #}
+<div class="post-reply-node{% if node.is_deep %} is-deep{% endif %}"
+     style="--reply-depth: {{ node.depth }}" data-reply-node="{{ node.post.id }}">
+  <button type="button" class="post-collapse-line" data-collapse-toggle="{{ node.post.id }}"
+          title="Collapse thread" aria-label="Collapse thread" aria-expanded="true">
+    <span class="post-collapse-glyph" aria-hidden="true">&#8722;</span>
+  </button>
+  <div class="post-reply-col">
+    <div class="post-reply post-reply-level{{ node.depth }}" id="post-{{ node.post.id }}">
+      <div class="post-reply-head">
+        {% if node.parent_handle %}
+        <span class="post-reply-prefix post-reply-prefix2">&#8618; @{{ node.parent_handle }}</span>
+        {% endif %}
+        {% if node.post.author %}
+        <a class="post-avatar post-avatar-sm{% if node.post.author.color %} note-color-{{ node.post.author.color }}{% endif %}"
+           href="/{{ section.slug }}?author={{ node.post.author.handle }}">
+          {{ node.post.author.display_name[:1] | upper }}
+        </a>
+        <a class="post-author-name" href="/{{ section.slug }}?author={{ node.post.author.handle }}">{{ node.post.author.display_name }}</a>
+        <span class="post-author-handle">@{{ node.post.author.handle }}</span>
+        {% endif %}
+        <span class="post-when" title="{{ node.post.created_at }}">{{ node.post.created_at | relative_time }}</span>
+        {% if node.post.was_edited %}<span class="note-edited">updated</span>{% endif %}
+      </div>
+      <div class="post-reply-body">{{ node.post.body | post_markdown }}</div>
+      <div class="post-reply-foot">
+        <div class="post-vote-pill post-vote-pill-sm">
+          <button type="button" class="post-vote post-vote-up{% if node.my_reaction == 1 %} is-active{% endif %}"
+                  title="Upvote" aria-label="Upvote" aria-pressed="{{ 'true' if node.my_reaction == 1 else 'false' }}"
+                  hx-post="/ui/posts/{{ node.post.id }}/react"
+                  hx-target="closest .post-card" hx-swap="outerHTML"
+                  hx-vals='{"value": "1", "thread": "{{ "1" if thread else "" }}"}'>&#9650;</button>
+          <span class="post-vote-score">{{ node.score }}</span>
+          <button type="button" class="post-vote post-vote-down{% if node.my_reaction == -1 %} is-active{% endif %}"
+                  title="Downvote" aria-label="Downvote" aria-pressed="{{ 'true' if node.my_reaction == -1 else 'false' }}"
+                  hx-post="/ui/posts/{{ node.post.id }}/react"
+                  hx-target="closest .post-card" hx-swap="outerHTML"
+                  hx-vals='{"value": "-1", "thread": "{{ "1" if thread else "" }}"}'>&#9660;</button>
+        </div>
+        <button type="button" class="post-reply-toggle" data-post-reply-toggle="{{ node.post.id }}">Reply</button>
+        {# the owner's own replies only -- same server-side 403 as the root's own
+           Edit/Delete above, see ui_edit_post/ui_delete_post. Delete is a
+           hard delete (no Archive equivalent for a reply), so it gets the
+           same arm-then-confirm shape as a NAS remove or a key Revoke rather
+           than firing on the first click. #}
+        {% if owner and node.post.author_id == owner.id %}
+        <button type="button" class="post-reply-toggle" data-post-edit-toggle="{{ node.post.id }}">Edit</button>
+        <button type="button" class="post-reply-toggle" data-post-del="{{ node.post.id }}">Delete</button>
+        <button type="button" class="post-reply-toggle post-del-go" data-post-del-go="{{ node.post.id }}"
+                hx-post="/ui/posts/{{ node.post.id }}/delete" hx-target="closest .post-card" hx-swap="outerHTML"
+                hx-vals='{"thread": "1"}' hidden>Delete &mdash; sure?</button>
+        {% endif %}
+      </div>
+      {% if owner and node.post.author_id == owner.id %}
+      <div class="post-edit-box" data-post-edit-box="{{ node.post.id }}" hidden>
+        <form hx-post="/ui/posts/{{ node.post.id }}/edit" hx-target="closest .post-card" hx-swap="outerHTML"
+              data-post-edit-form data-doc-base="/ui/posts/{{ node.post.id }}" data-doc-kind="post">
+          <input type="hidden" name="thread" value="1">
+          {# The raw stored markdown, unnamed so it never submits with the
+             form -- section_posts.html's edit-toggle reads it once, on the
+             box's first open, to fetch the SAME /ui/render every other
+             editor's box uses rather than this template pre-rendering an
+             editor for every reply on the page whether or not it's ever
+             opened. #}
+          <input type="hidden" data-post-raw-body value="{{ node.post.body }}">
+          {{ fields.rich_body('body') }}
+          <button type="submit" class="btn btn-secondary">Save</button>
+        </form>
+      </div>
+      {% endif %}
+      <div class="post-reply-box" data-post-reply-box="{{ node.post.id }}" hidden>
+        <form hx-post="/ui/posts/{{ node.post.id }}/reply" hx-target="closest .post-card" hx-swap="outerHTML"
+              data-post-reply-form data-doc-base="/ui/posts/{{ node.post.id }}" data-doc-kind="post">
+          <input type="hidden" name="thread" value="1">
+          {{ fields.rich_body('body', compact=true, placeholder='Write a reply…') }}
+          <button type="submit" class="btn btn-secondary">Post reply</button>
+        </form>
+      </div>
+    </div>
+    {% if node.children %}
+    <div class="post-reply-children" data-children-of="{{ node.post.id }}">
+      {% for child in node.children %}{{ reply_node(child, section, active_tag, active_author, query, thread, owner) }}{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+<article class="post-card{% if post.pinned and not thread %} is-pinned{% endif %}" id="post-{{ post.id }}">
+  {% if post.pinned and not thread %}
+  <div class="post-pinned-label">&#128204; Pinned</div>
+  {% endif %}
+  <header class="post-head">
+    {% if post.author %}
+    <a class="post-avatar{% if post.author.color %} note-color-{{ post.author.color }}{% endif %}"
+       href="/{{ section.slug }}?author={{ post.author.handle }}" title="@{{ post.author.handle }}">
+      {{ post.author.display_name[:1] | upper }}
+    </a>
+    {% else %}
+    {# No author at all -- a post filed under the legacy env token, from
+       before Actors existed (see models.py's own note on author_id). The
+       chip beside this already names `source` (the run/task that filed it),
+       so its first letter reads as a monogram the same way a real author's
+       does (slice 10F, fix 5) -- a bare middle dot told the eye nothing.
+       `?` is the true fallback, for a post with neither an author nor a
+       source. #}
+    <span class="post-avatar post-avatar-unknown" aria-hidden="true">{{ (post.source[:1] | upper) if post.source else '?' }}</span>
+    {% endif %}
+    <div class="post-head-main">
+      {# The compact meta line -- avatar (above), handle, time, flair -- comes
+         FIRST now, title below it: the shape a modern Reddit card reads in,
+         where the byline is scanned before the headline. #}
+      <div class="post-meta">
+        {% if post.author %}
+        <a class="post-author-name" href="/{{ section.slug }}?author={{ post.author.handle }}">{{ post.author.display_name }}</a>
+        <span class="post-author-handle">@{{ post.author.handle }}</span>
+        {% if post.author.kind == 'agent' %}<span class="post-agent-badge" title="An agent, not a person">agent</span>{% endif %}
+        {% elif post.source %}
+        <span class="post-source">{{ post.source }}</span>
+        {% else %}
+        {# Same "unknown source" the avatar above reads as, so the meta line
+           never opens on a bare "&middot; 58m ago" with nothing before the
+           dot to separate it from. #}
+        <span class="post-source post-source-unknown">unknown source</span>
+        {% endif %}
+        <span class="post-when" title="{{ post.created_at }}">&middot; {{ post.created_at | relative_time }}</span>
+        {% if post.was_edited %}<span class="note-edited">updated</span>{% endif %}
+        {% if post.pinned and thread %}<span class="post-pin-icon" title="Pinned">&#128204;</span>{% endif %}
+      </div>
+      {# On the thread page the title is already the page's own <h1>
+         (section_post_thread.html) -- repeating it here as an <h2> read as
+         the same heading twice with nothing between them. The wall's teaser
+         card (thread is false there) keeps its own <h2> unchanged. #}
+      {% if post.title and not thread %}<h2 class="post-title">{{ post.title }}</h2>{% endif %}
+    </div>
+    <div class="post-head-actions">
+      {% if archived_view %}
+      <button type="button" title="Restore" aria-label="Restore" class="note-act"
+              hx-post="/ui/posts/{{ post.id }}/unarchive" hx-target="#posts-wall" hx-swap="outerHTML"
+              hx-vals='{"tag": "{{ active_tag }}", "q": "{{ query }}", "archived": "1"}'>&#8634;</button>
+      {% else %}
+      {# Every control that used to sit loose across the header (5A's Edit,
+         Pin, Trash, Attach) now lives behind one "⋯" -- the same disclosure
+         shape the Agents panel's own row menu and this same menu's OWN
+         Attach submenu already use, so a new control language isn't being
+         invented for it. No script of its own needed to open it. #}
+      <details class="post-overflow note-act-menu">
+        <summary class="post-overflow-btn note-act" title="More" aria-label="More">&#8942;</summary>
+        <div class="post-overflow-panel">
+          {# Ordered Pin, Edit (the owner's own), Attach, Trash (slice 6B) -- the
+             control you reach for on ANY post first, then the one only an
+             author sees, then the one every post can take, then the single
+             irreversible one last, same "safest first, riskiest last" order
+             the NAS row's own Edit-before-Remove already follows. #}
+          <button type="button" class="post-overflow-item"
+                  hx-post="/ui/posts/{{ post.id }}/pin" hx-target="#posts-wall" hx-swap="outerHTML"
+                  hx-vals='{"tag": "{{ active_tag }}", "q": "{{ query }}", "on": "{{ "" if post.pinned else "1" }}"}'>
+            &#128204; {{ 'Unpin' if post.pinned else 'Pin' }}
+          </button>
+          {# the owner's own posts only -- server-checked in ui_edit_post, this is
+             just the courtesy of not offering a control that would 403. A
+             reply gets the same Edit toggle down in .post-replies below; a
+             root's Delete is deliberately absent here -- Archive below is
+             the root's own soft delete, and a hard one would orphan the
+             whole thread under it. #}
+          {% if owner and post.author_id == owner.id %}
+          <button type="button" class="post-overflow-item" data-post-edit-toggle="{{ post.id }}">
+            &#9998; Edit
+          </button>
+          {% endif %}
+          {# Picking a project links this post to it and re-renders THIS card
+             (hx-target="closest .post-card", same as react/reply below), so
+             the count on the thread's own Linked panel is right the next
+             time it's opened, without this card needing to know that panel
+             exists. #}
+          <div class="post-overflow-sep"></div>
+          <div class="post-overflow-label">&#128279; Attach to a project</div>
+          {% if projects %}
+          {% for p in projects %}
+          <button type="button" class="post-overflow-item linked-panel-pick"
+                  hx-post="/ui/links" hx-target="closest .post-card" hx-swap="outerHTML"
+                  hx-vals='{"src_kind": "post", "src_id": {{ post.id }}, "dst_kind": "project", "dst_id": {{ p.id }}, "render": "post_card", "tag": "{{ active_tag }}", "author": "{{ active_author }}", "q": "{{ query }}", "thread": "{{ "1" if thread else "" }}"}'>
+            {{ p.name }}
+          </button>
+          {% endfor %}
+          {% else %}
+          <p class="linked-panel-empty">No projects yet.</p>
+          {% endif %}
+          <div class="post-overflow-sep"></div>
+          <button type="button" class="post-overflow-item"
+                  hx-post="/ui/posts/{{ post.id }}/archive" hx-target="#posts-wall" hx-swap="outerHTML"
+                  hx-vals='{"tag": "{{ active_tag }}", "q": "{{ query }}"}'>
+            &#10005; Move to trash
+          </button>
+        </div>
+      </details>
+      {% endif %}
+    </div>
+  </header>
+
+  {# Capped, with a way past the cap -- see app.js's own measure() for why
+     the button only appears on posts actually cut off. #}
+  <div class="post-body note-tile-body">{{ post.body | post_markdown }}</div>
+  <button type="button" class="post-more" data-post-more hidden>Show more</button>
+
+  {% if owner and post.author_id == owner.id and not archived_view %}
+  {# Slice 6D: a real WYSIWYG editor now, not a plain textarea over the raw
+     markdown. The box starts empty (rich_body) plus one unnamed hidden field
+     holding the actual stored markdown (data-post-raw-body) -- the toggle
+     that reveals this box (section_posts.html) fetches POST /ui/render on
+     first open and fills the editor from THAT response, never by injecting
+     the stored markdown as markup itself: that would either show as its own
+     literal source or -- if marked safe -- be raw HTML render() never
+     built, the sanitiser-shaped hole HOUSE_RULES rules out. #}
+  <div class="post-edit-box" data-post-edit-box="{{ post.id }}" hidden>
+    <form hx-post="/ui/posts/{{ post.id }}/edit" hx-target="closest .post-card" hx-swap="outerHTML"
+          data-post-edit-form data-doc-base="/ui/posts/{{ post.id }}" data-doc-kind="post">
+      <input type="hidden" name="tag" value="{{ active_tag }}">
+      <input type="hidden" name="author" value="{{ active_author }}">
+      <input type="hidden" name="q" value="{{ query }}">
+      <input type="hidden" name="thread" value="{{ '1' if thread else '' }}">
+      {% if post.title %}
+      <input type="text" name="title" value="{{ post.title }}" placeholder="Title">
+      {% endif %}
+      <input type="hidden" data-post-raw-body value="{{ post.body }}">
+      {{ fields.rich_body('body') }}
+      <button type="submit" class="btn btn-secondary">Save</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {# The pill row: a split vote pill (▲ score ▼, the same react endpoint as
+     always), a comments pill that doubles as the Reply toggle, a Share pill
+     that copies this thread's deep link, then tags and the source chip. #}
+  <footer class="post-foot post-pill-row">
+    <div class="post-vote-pill{% if my_reaction == 1 %} is-up{% elif my_reaction == -1 %} is-down{% endif %}">
+      <button type="button" class="post-vote post-vote-up{% if my_reaction == 1 %} is-active{% endif %}"
+              title="Upvote" aria-label="Upvote" aria-pressed="{{ 'true' if my_reaction == 1 else 'false' }}"
+              hx-post="/ui/posts/{{ post.id }}/react" hx-target="closest .post-card" hx-swap="outerHTML"
+              hx-vals='{"value": "1", "tag": "{{ active_tag }}", "author": "{{ active_author }}", "q": "{{ query }}", "thread": "{{ "1" if thread else "" }}"}'>&#9650;</button>
+      <span class="post-vote-score">{{ score }}</span>
+      <button type="button" class="post-vote post-vote-down{% if my_reaction == -1 %} is-active{% endif %}"
+              title="Downvote" aria-label="Downvote" aria-pressed="{{ 'true' if my_reaction == -1 else 'false' }}"
+              hx-post="/ui/posts/{{ post.id }}/react" hx-target="closest .post-card" hx-swap="outerHTML"
+              hx-vals='{"value": "-1", "tag": "{{ active_tag }}", "author": "{{ active_author }}", "q": "{{ query }}", "thread": "{{ "1" if thread else "" }}"}'>&#9660;</button>
+    </div>
+    {% if not archived_view %}
+    <button type="button" class="post-pill post-comments-pill" data-post-reply-toggle="{{ post.id }}"
+            aria-label="{{ post.reply_count or 0 }} comment{{ 's' if (post.reply_count or 0) != 1 else '' }}">
+      &#128172; {{ post.reply_count or 0 }}
+    </button>
+    {% endif %}
+    {# Copies /posts?post=<id> -- app.js's own [data-post-share] handler, the
+       same clipboard-then-execCommand-then-toast ladder notes.js's own
+       note-id chip (data-note-link) uses, just generalised into the one
+       script every page loads instead of copied into notes.js a second
+       time. #}
+    <button type="button" class="post-pill post-share-pill" data-post-share="{{ post.id }}"
+            aria-label="Copy link to this post">
+      &#8599; Share
+    </button>
+    {% if post.tags %}
+    <span class="note-tile-tags">
+      {% for t in post.tags %}<a class="chip note-tile-tag" href="/{{ section.slug }}?tag={{ t }}">#{{ t }}</a>{% endfor %}
+    </span>
+    {% endif %}
+    {% if post.source_url %}
+    <a class="post-source-link" href="{{ post.source_url }}" target="_blank" rel="noopener noreferrer">
+      source &rarr;
+    </a>
+    {% endif %}
+  </footer>
+
+  {% if not archived_view %}
+  <div class="post-reply-box" data-post-reply-box="{{ post.id }}" hidden>
+    <form hx-post="/ui/posts/{{ post.id }}/reply" hx-target="closest .post-card" hx-swap="outerHTML"
+          data-post-reply-form data-doc-base="/ui/posts/{{ post.id }}" data-doc-kind="post">
+      <input type="hidden" name="tag" value="{{ active_tag }}">
+      <input type="hidden" name="author" value="{{ active_author }}">
+      <input type="hidden" name="q" value="{{ query }}">
+      <input type="hidden" name="thread" value="{{ '1' if thread else '' }}">
+      {{ fields.rich_body('body', compact=true, placeholder='Write a reply…') }}
+      <button type="submit" class="btn btn-secondary">Post reply</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if thread and reply_tree %}
+  {# The full tree, every depth, with a collapse line down the left of each
+     reply subtree -- see the reply_node macro at the top of this file and
+     services/posts.py::build_reply_tree. #}
+  <div class="post-replies post-reply-tree">
+    {% for node in reply_tree %}{{ reply_node(node, section, active_tag, active_author, query, thread, owner) }}{% endfor %}
+  </div>
+  {% elif not thread and replies %}
+  {# The wall's own teaser: the last two replies only, flat, exactly as
+     before this slice -- see _post_card_ctx's own docstring on why. #}
+  <div class="post-replies">
+    {% for row in replies %}
+    {# The search anchor: a reply hit's own URL (see ui.py::ui_global_search)
+       is "/posts?post=<root>#post-<reply>", so the thread page needs THIS id
+       on the reply itself -- same id scheme the root's own <article
+       id="post-{id}"> at the top of this file already uses. #}
+    <div class="post-reply post-reply-level{{ row.level }}" id="post-{{ row.post.id }}">
+      <div class="post-reply-head">
+        {% if row.level == 2 and row.post.parent and row.post.parent.author %}
+        <span class="post-reply-prefix">&#8618; @{{ row.post.parent.author.handle }}</span>
+        {% endif %}
+        {% if row.post.author %}
+        <a class="post-avatar post-avatar-sm{% if row.post.author.color %} note-color-{{ row.post.author.color }}{% endif %}"
+           href="/{{ section.slug }}?author={{ row.post.author.handle }}">
+          {{ row.post.author.display_name[:1] | upper }}
+        </a>
+        <a class="post-author-name" href="/{{ section.slug }}?author={{ row.post.author.handle }}">{{ row.post.author.display_name }}</a>
+        <span class="post-author-handle">@{{ row.post.author.handle }}</span>
+        {% endif %}
+        <span class="post-when" title="{{ row.post.created_at }}">{{ row.post.created_at | relative_time }}</span>
+        {% if row.post.was_edited %}<span class="note-edited">updated</span>{% endif %}
+      </div>
+      <div class="post-reply-body">{{ row.post.body | post_markdown }}</div>
+      <div class="post-reply-foot">
+        <div class="post-vote-pill post-vote-pill-sm">
+          <button type="button" class="post-vote post-vote-up{% if row.my_reaction == 1 %} is-active{% endif %}"
+                  title="Upvote" aria-label="Upvote" aria-pressed="{{ 'true' if row.my_reaction == 1 else 'false' }}"
+                  hx-post="/ui/posts/{{ row.post.id }}/react" hx-target="closest .post-card" hx-swap="outerHTML"
+                  hx-vals='{"value": "1", "thread": "{{ "1" if thread else "" }}"}'>&#9650;</button>
+          <span class="post-vote-score">{{ row.score }}</span>
+          <button type="button" class="post-vote post-vote-down{% if row.my_reaction == -1 %} is-active{% endif %}"
+                  title="Downvote" aria-label="Downvote" aria-pressed="{{ 'true' if row.my_reaction == -1 else 'false' }}"
+                  hx-post="/ui/posts/{{ row.post.id }}/react" hx-target="closest .post-card" hx-swap="outerHTML"
+                  hx-vals='{"value": "-1", "thread": "{{ "1" if thread else "" }}"}'>&#9660;</button>
+        </div>
+        {% if owner and row.post.author_id == owner.id %}
+        <button type="button" class="post-reply-toggle" data-post-edit-toggle="{{ row.post.id }}">Edit</button>
+        <button type="button" class="post-reply-toggle" data-post-del="{{ row.post.id }}">Delete</button>
+        <button type="button" class="post-reply-toggle post-del-go" data-post-del-go="{{ row.post.id }}"
+                hx-post="/ui/posts/{{ row.post.id }}/delete" hx-target="closest .post-card" hx-swap="outerHTML"
+                hx-vals='{"thread": "{{ "1" if thread else "" }}"}' hidden>Delete &mdash; sure?</button>
+        {% endif %}
+      </div>
+      {% if owner and row.post.author_id == owner.id %}
+      <div class="post-edit-box" data-post-edit-box="{{ row.post.id }}" hidden>
+        <form hx-post="/ui/posts/{{ row.post.id }}/edit" hx-target="closest .post-card" hx-swap="outerHTML"
+              data-post-edit-form data-doc-base="/ui/posts/{{ row.post.id }}" data-doc-kind="post">
+          <input type="hidden" name="thread" value="{{ '1' if thread else '' }}">
+          <input type="hidden" data-post-raw-body value="{{ row.post.body }}">
+          {{ fields.rich_body('body') }}
+          <button type="submit" class="btn btn-secondary">Save</button>
+        </form>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if hidden_replies %}
+    <a class="post-replies-more" href="/{{ section.slug }}?post={{ post.id }}">View all {{ post.reply_count }} replies</a>
+    {% endif %}
+  </div>
+  {% endif %}
+</article>

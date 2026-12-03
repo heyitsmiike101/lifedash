@@ -1,0 +1,28 @@
+{# Silent by design when nothing's happening: only renders once a storm's
+   assessed threat clears the configured promote threshold. Polled every 300s
+   from Overview, so this is the thing that turns a quiet dashboard loud. #}
+{% if weather.get('promote') %}
+<div class="storm-banner threat-{{ weather.overall_threat }}">
+  <div class="storm-banner-header">
+    <strong>⚠ {{ weather.overall_threat|upper }} — storm tracking active</strong>
+    {% include "partials/weather_cache_badge.html" %}
+  </div>
+  {% for storm in weather.storms %}
+  <div class="storm-row">
+    <span class="storm-name">{{ storm.name }} ({{ storm.classification }}, {{ storm.intensity_kt }} kt)</span>
+    <span class="storm-detail">
+      closest approach {{ storm.closest_mi }} mi
+      ({{ storm.effective_mi }} mi w/ track-error margin)
+      in ~{{ storm.lead_hours|int }}h
+      <span class="threat-tag threat-{{ storm.threat_level }}">{{ storm.threat_level|upper }}</span>
+    </span>
+  </div>
+  {% endfor %}
+  {% if weather.nws_alerts.headlines %}
+  <ul class="nws-headlines">
+    {% for h in weather.nws_alerts.headlines %}<li>{{ h }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+  <a href="/weather" class="storm-banner-link">View tracking →</a>
+</div>
+{% endif %}

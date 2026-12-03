@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ section.display_title }}{% if board %} · {{ board.name }}{% elif trashed %} · Trash{% elif archived %} · Archived{% endif %} · Life Dash{% endblock %}
+{% block content %}
+<div id="lists-page" data-list-page>
+{% if board %}
+{% include "partials/list_board.html" %}
+{% else %}
+<div class="page-header">
+  <h1>{{ section.display_title }}{% if trashed %} · Trash{% elif archived %} · Archived{% endif %}</h1>
+  {% if trashed %}
+  <a class="btn btn-secondary" href="/lists">&larr; Back to lists</a>
+  {% elif archived %}
+  <a class="btn btn-secondary" href="/lists">&larr; Back to lists</a>
+  <a class="btn btn-secondary" href="/lists?trashed=1">
+    Trash<span id="lists-trashed-count">{% if trashed_count %} ({{ trashed_count }}){% endif %}</span>
+  </a>
+  {% else %}
+  <a class="btn btn-secondary" href="/lists?archived=1">Archived</a>
+  <a class="btn btn-secondary" href="/lists?trashed=1">
+    Trash<span id="lists-trashed-count">{% if trashed_count %} ({{ trashed_count }}){% endif %}</span>
+  </a>
+  {% endif %}
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+
+{% if not trashed %}
+{# Not a real <form> -- see CLAUDE.md's own rule on plain-HTTP submissions.
+   Enter in the name box submits over htmx the same as clicking Add. #}
+<div class="list-new" data-list-new>
+  <input type="text" name="name" class="list-new-name" data-list-new-name
+         placeholder="New list…" autocomplete="off" spellcheck="false">
+  <select name="kind" class="list-new-kind" data-list-new-kind>
+    <option value="todo">To-do</option>
+    <option value="shopping">Shopping</option>
+  </select>
+  <button type="button" class="btn btn-primary" data-list-new-go
+          hx-post="/ui/lists" hx-include="[data-list-new] input, [data-list-new] select"
+          hx-swap="none">Add list</button>
+</div>
+{% endif %}
+
+<div class="list-grid" data-list-grid>
+  {% if trashed %}
+    {% for t in tiles %}
+      {% include "partials/list_trash_tile.html" with context %}
+    {% else %}
+      <div class="list-empty">
+        <p>Trash is empty.</p>
+        <p>Deleted lists sit here for {{ retention_days }} days before they're gone for good.</p>
+      </div>
+    {% endfor %}
+    {% include "partials/list_trash_delete_popover.html" %}
+  {% else %}
+    {% for t in tiles %}
+      {% include "partials/list_tile.html" with context %}
+    {% else %}
+      <p class="list-empty">{{ 'No archived lists.' if archived else 'No lists yet — add one above.' }}</p>
+    {% endfor %}
+  {% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+  <script src="/static/vendor/sortable.min.js?v={{ static_version }}"></script>
+  <script src="/static/pulse.js?v={{ static_version }}"></script>
+  <script src="/static/lists.js?v={{ static_version }}"></script>
+{% endblock %}

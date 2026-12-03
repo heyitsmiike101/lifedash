@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}Guide · Life Dash{% endblock %}
+
+{% block content %}
+{# Scoped to this page rather than added to app.css: a guide table and a
+   table-of-contents rail are not shared chrome anything else on the site
+   needs, and a new file nobody else touches is zero risk of clashing with
+   whatever else is mid-edit in the shared stylesheet right now. Reuses the
+   .docs-page tokens (var(--border) etc.) so it still matches the app's one
+   dark palette instead of inventing its own. #}
+<style>
+  .guide-toc {
+    display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 24px;
+    padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--bg-card);
+  }
+  .guide-toc a { font-size: 12px; color: var(--text-dim); text-decoration: none; }
+  .guide-toc a:hover { color: var(--accent); }
+  .guide-page h3 { font-size: 13px; margin: 14px 0 4px; color: var(--text); }
+  .guide-page li { margin-bottom: 6px; }
+  .guide-shortcuts { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 12px; }
+  .guide-shortcuts th, .guide-shortcuts td {
+    text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); color: var(--text-dim);
+  }
+  .guide-shortcuts th { color: var(--text); font-weight: 600; }
+  .guide-dim { color: var(--text-dim); }
+  /* Slice 9G: Notes/Posts/Projects/Settings' own "Everything on this page"
+     fold (help/_using_*.html) -- this page passes `expanded` (ui.py's
+     guide_page) so the <details> renders `open`, which is the whole prose
+     showing here same as before this slice. The <summary> itself still
+     always renders, open or not, so it's dimmed and de-emphasized rather
+     than hidden entirely -- a plain style, not the drawer's clickable-link
+     one (app.css's .help-tabpanel summary), since there's nothing to click
+     TO here: it's already open. */
+  .guide-page summary {
+    list-style: none; cursor: default; color: var(--text-dim);
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em;
+    margin: 2px 0 8px;
+  }
+  .guide-page summary::-webkit-details-marker { display: none; }
+
+  /* BRIEF_10H: an 11,000px page with no way to jump on a phone -- .guide-toc
+     above already lists every h2 (it IS the desktop TOC, wrapped into a
+     plain flex row), so the phone fix reuses it rather than duplicating the
+     same anchor list a second time. Below 768px it stops wrapping and
+     becomes a single horizontally-scrolling, sticky-to-the-top row instead
+     -- the "jump list" the brief asks for, one tap on any chip away, with
+     no `<select>` and no script needed because a `<a href="#id">` already
+     does the whole job. Desktop (>=768px) is untouched: the wrapped chip
+     row it already had stays exactly as it was, which is the "keeps
+     whatever TOC exists" half of the brief -- there was already something
+     here, so no left-rail duplicate gets added on top of it. */
+  @media (max-width: 767px) {
+    .guide-toc {
+      position: sticky; top: 0; z-index: 5;
+      flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      margin: 0 -16px 16px; padding: 10px 16px; border-radius: 0;
+      border-left: none; border-right: none; border-top: none;
+      background: var(--bg-app);
+    }
+    .guide-toc::-webkit-scrollbar { display: none; }
+    .guide-toc a { white-space: nowrap; }
+  }
+
+  /* BRIEF_10I item 1: on a phone this page was still ~11,000px of every
+     module's full prose stacked up, even with the jump-bar above giving a
+     way to scroll TO a section -- getting there still meant scrolling past
+     everything else. Each module now renders as a <details class="guide-fold">
+     with its own <h2> living inside the <summary> (so the module title is
+     what a person taps to reveal it), always marked `open` in the HTML that
+     goes out over the wire -- a server-rendered page has to stay fully
+     readable with JS disabled or a search engine indexing it, and "closed by
+     default below 768px" is a presentation choice this page's own inline
+     script makes on load, not something the server can know (it doesn't see
+     the viewport). Desktop (>=768px) never runs that script's collapse step,
+     so it stays exactly as before: everything open, nothing to tap.
+     Native <details> already toggles on a summary click with no JS at all,
+     so once the phone-only collapse has run, tapping a module's own heading
+     is the entire "fold" interaction -- nothing here reimplements it. */
+  .guide-fold { border: none; margin: 0; }
+  .guide-fold > summary {
+    list-style: none; cursor: default;
+  }
+  .guide-fold > summary::-webkit-details-marker { display: none; }
+  /* The generic `.guide-page summary` rule above exists for the OTHER kind
+     of <details> on this page -- the always-open "Everything on this page"
+     sub-fold each help/_using_*.html partial carries, meant to read as a
+     de-emphasized label with nothing left to disclose. This heading is the
+     opposite: a real, clickable module title, so it resets what that rule
+     would otherwise inherit down onto it (dimmed colour, uppercase, letter-
+     spacing) back to how `.docs-page h2` already looks everywhere else on
+     this page -- font-size itself needs no reset, since h2's own explicit
+     rule already wins over an inherited one regardless of specificity. */
+  .guide-fold > summary h2 {
+    display: inline; color: var(--text); text-transform: none; letter-spacing: normal;
+  }
+  @media (max-width: 767px) {
+    .guide-fold > summary {
+      cursor: pointer;
+      display: flex; align-items: center; gap: 8px;
+      padding: 4px 0;
+    }
+    /* A visible disclosure triangle only where there's something to
+       disclose -- desktop's h2 stays a plain heading, not a fake button. */
+    .guide-fold > summary::before {
+      content: "\25B8"; color: var(--text-dim); font-size: 12px;
+      transition: transform 0.15s ease;
+    }
+    .guide-fold[open] > summary::before { transform: rotate(90deg); }
+    @media (prefers-reduced-motion: reduce) {
+      .guide-fold > summary::before { transition: none; }
+    }
+  }
+</style>
+<div class="docs-page guide-page">
+<h1>Using Life Dash</h1>
+<p>
+  A plain-English walkthrough of every page and every option. If you're an
+  agent looking for the <strong>API</strong> instead of a person looking for
+  the app, start at <code>GET /api/v1/manifest</code> and then read
+  <a href="/llms.txt">/llms.txt</a> (or <a href="/api-docs">the API docs</a>
+  for the same material as prose) — this page is the other one, written for
+  whoever is holding the phone.
+</p>
+
+<nav class="guide-toc" aria-label="Sections">
+  <a href="#home">Home</a>
+  <a href="#weather">Weather</a>
+  <a href="#bookmarks">Bookmarks</a>
+  <a href="#lists">Lists</a>
+  <a href="#projects">Projects</a>
+  <a href="#posts">Posts</a>
+  <a href="#notes">Notes</a>
+  <a href="#files">Files</a>
+  <a href="#trash">Trash</a>
+  <a href="#settings">Settings</a>
+  <a href="#shortcuts">Keyboard shortcuts</a>
+</nav>
+
+<details class="guide-fold" open>
+<summary><h2 id="home">Home</h2></summary>
+{% include "help/_using_home.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="weather">Weather</h2></summary>
+{% include "help/_using_weather.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="bookmarks">Bookmarks</h2></summary>
+{% include "help/_using_bookmarks.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="lists">Lists</h2></summary>
+{% include "help/_using_lists.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="projects">Projects</h2></summary>
+{% include "help/_using_projects.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="posts">Posts</h2></summary>
+{% include "help/_using_posts.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="notes">Notes</h2></summary>
+{% include "help/_using_notes.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="files">Files</h2></summary>
+{% include "help/_using_files.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="trash">Trash</h2></summary>
+<p>
+  Wherever something gets deleted — a note, a file removed from a note, a
+  file deleted on the NAS — it lands in Trash first, not gone immediately.
+  On Notes, open Trash from the button above the wall; anything in it can be
+  <strong>restored</strong>. It's kept for the number of days set in Settings
+  → Trash (90 by default), then removed for good on its own; you can also
+  empty it yourself from inside the Trash view.
+</p>
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="settings">Settings</h2></summary>
+{% include "help/_using_settings.html" %}
+</details>
+
+<details class="guide-fold" open>
+<summary><h2 id="shortcuts">Keyboard shortcuts</h2></summary>
+<table class="guide-shortcuts">
+  <thead><tr><th>Shortcut</th><th>Does</th></tr></thead>
+  <tbody>
+    <tr><td><kbd>/</kbd></td><td>Focus the page's search box (not while typing in a field, and not while a note is open)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd> <span class="guide-dim">(<kbd>Cmd</kbd>+<kbd>K</kbd> on macOS)</span></td><td>Inside a note: add a link. Elsewhere: open the command palette</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this page's help drawer (same as clicking its own <strong>?</strong> button)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd></td><td>Bold the selected text in a note</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Italicize the selected text in a note</td></tr>
+    <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Indent / outdent a list item in a note</td></tr>
+    <tr><td><kbd>/</kbd> <span class="guide-dim">(inside a note)</span></td><td>Open the slash menu to insert a block</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close the topmost open layer — a menu, a popover, then a panel</td></tr>
+  </tbody>
+</table>
+</details>
+
+</div>
+
+{# BRIEF_10I item 1: collapses every fold on load below 768px, except the one
+   the page was actually asked to land on (a jump-bar tap, or a direct
+   /guide#posts link) -- desktop never runs this at all, so >=768px stays
+   exactly as it always rendered: everything open. Plain inline script, not
+   a static/*.js file: this page already scopes its own CSS the same way
+   (see the <style> block's own comment), and test_phase104_guide.py asserts
+   this page loads none of the heavier per-page scripts -- adding a new
+   static file just for this would be one more entry in test_phase50's
+   pairing map for a page that doesn't otherwise need one. #}
+<script>
+(function () {
+  "use strict";
+  var folds = Array.prototype.slice.call(document.querySelectorAll(".guide-fold"));
+
+  function openForHash() {
+    var id = (location.hash || "").slice(1);
+    if (!id) return;
+    var target = document.getElementById(id);
+    var fold = target && target.classList && target.classList.contains("guide-fold")
+      ? target
+      : (target && target.closest ? target.closest(".guide-fold") : null);
+    if (fold) fold.open = true;
+  }
+
+  if (window.matchMedia && window.matchMedia("(max-width: 767px)").matches) {
+    folds.forEach(function (f) { f.open = false; });
+    openForHash();   // land already expanded if the page loaded with #posts etc.
+  }
+
+  window.addEventListener("hashchange", openForHash);
+
+  // A jump-bar tap opens the target fold before the browser's own default
+  // anchor scroll runs (click handlers execute before navigation), so a
+  // closed fold's content is actually visible once the page settles there.
+  document.querySelectorAll(".guide-toc a").forEach(function (a) {
+    a.addEventListener("click", function () {
+      var id = (a.getAttribute("href") || "").slice(1);
+      var target = document.getElementById(id);
+      var fold = target && target.classList && target.classList.contains("guide-fold")
+        ? target
+        : (target && target.closest ? target.closest(".guide-fold") : null);
+      if (fold) fold.open = true;
+    });
+  });
+})();
+</script>
+{% endblock %}
+
+{% block page_scripts %}{% endblock %}

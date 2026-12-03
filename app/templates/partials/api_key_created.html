@@ -1,0 +1,16 @@
+{# A key's plaintext, shown exactly once (this app never stores it -- see
+   services/api_keys.py::create_key -- so this box is the only chance to
+   copy it). Rendered INSIDE the identity form's own key row
+   (identity_form.html) on the reply that minted it, never as a panel of
+   its own, and never again on any later render of the page. The copy
+   button is app.js's data-copy-target. #}
+<div class="api-key-created">
+  <p class="settings-hint">
+    This is the only time you'll see this key. Copy it now &mdash; Life Dash
+    stores only its hash.
+  </p>
+  <div class="api-key-plaintext-row">
+    <input type="text" id="api-key-plaintext" value="{{ plaintext }}" readonly aria-label="New API key">
+    <button type="button" class="btn btn-secondary" data-copy-target="api-key-plaintext">Copy</button>
+  </div>
+</div>

@@ -1,0 +1,35 @@
+{# The notes header's own Archive/Trash counts, as their own OOB swap --
+   appended to every _notes_response (a write's own response, and the wall's
+   own GET that pulse.js's apply() refetches on a poll that noticed the wall
+   moved) so the header moves in the SAME swap the wall does, rather than
+   waiting on the next full navigation. The owner's own words: "Archive count
+   doesn't increase when a note is added to the archive. Refresh is
+   needed" -- the header (section_notes.html) sits OUTSIDE #notes-wall on
+   purpose (an open note mid-autosave must survive a wall re-render), so a
+   write that only swaps #notes-wall's outerHTML never touched it before
+   this existed. Same staleness, same fix, for Trash's own count.
+
+   Same shape as posts_badge_oob.html/projects_badge_oob.html (slice 14B) --
+   kept as its own tiny partial for the same reason those are: computed
+   unconditionally (notes_svc.count_shelved/count_archived), never from
+   _notes_context's own archived_count/shelved_count (those read 0 whenever
+   the CURRENT view is Trash or the Archive -- see that function's own
+   comment -- which is right for what a fresh page load of THOSE views
+   should show, but wrong for "what does the live wall's header say right
+   now", the only place either span actually lives in the DOM).
+
+   Two spans, not one partial per count: they're independent numbers that
+   can each move on their own write (archiving bumps one, trashing the
+   other, restoring/un-archiving neither). A view that isn't the live wall
+   has neither span in its DOM (section_notes.html only renders them
+   `{% if not archived_view and not shelf_view %}`) -- htmx's own
+   hx-swap-oob quietly does nothing when its target id isn't present, so
+   writing from Trash or the Archive itself pays for this and changes
+   nothing, which is correct: there is nothing to update there.
+
+   Empty at zero, never a literal "0" -- same rule section_notes.html's own
+   non-OOB rendering of these two counts already follows, so a full page
+   load and a live update can never disagree about whether "Archive" or
+   "Archive (0)" is what an empty archive reads as. #}
+<span id="notes-shelved-count" hx-swap-oob="true">{% if shelved_count %} ({{ shelved_count }}){% endif %}</span>
+<span id="notes-archived-count" hx-swap-oob="true">{% if archived_count %} ({{ archived_count }}){% endif %}</span>

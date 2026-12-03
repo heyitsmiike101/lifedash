@@ -1,0 +1,52 @@
+{% import "partials/nav_list.html" as navlist %}
+<nav class="sidebar" aria-label="Sections">
+  <div class="brand"><a href="/">Life Dash</a></div>
+  {# The homepage is not a section in this rail. It is what the title at the
+     top of it goes to, the way it is on every site -- and a "Dashboard" row
+     next to the pages it summarises reads as a sixth page rather than as the
+     front of the other five. The row still exists, so its position and title
+     still mean something to Settings' menu order. Section.hidden (Menu
+     options' GLOBAL Show checkbox) and this device's own cookie have both
+     already been applied to `nav_sections` by _sidebar_context() -- this
+     template never re-decides who sees what, it only renders who's left.
+     Mobile-only: the rail becomes a bottom tab bar below 860px/620px (see
+     app.css's compact-layout block), and on that bar the brand title -- the
+     only way back to "/" on a desktop -- is nowhere reachable, which is what
+     the macro's own Home row (`nav-home-item`, display:none by default) is
+     for. The `<ul id="nav-list">` this macro renders is also the OOB swap
+     target a menu rename/show/move reply updates in place -- see
+     partials/menu_panel_oob.html. #}
+  {{ navlist.render(nav_sections, badges, pinned_slug) }}
+  {# One tidy block instead of three stacked lines that used to read as
+     randomly placed (the owner's own words): row 1 is WHO this browser is, row 2
+     is WHAT build it's running and HOW OLD that build is -- two facts, two
+     rows, nothing else competing with either. The hover title on row 2 names
+     the build id, nothing more -- test_phase50_speed.py's own
+     test_the_sidebar_does_not_say_who_built_it is the reason "updated by
+     AI" stays out of the DOM entirely, tooltip included, not just the
+     visible line. #}
+  <div class="sidebar-footer">
+    {# Who this browser is when it shows up in presence ("editing: Harry").
+       A button, because clicking it renames right here -- the identity you
+       broadcast should be changeable where you see it, not three clicks away
+       in Settings. app.js owns the swap-to-input. The icon is a sibling of
+       the button, not inside it: the button's text content is exactly the
+       device name (test_phase62's own `>kitchen tablet<` assertion reads
+       the button, not this row). #}
+    <div class="app-device">
+      <span class="app-device-icon" aria-hidden="true"></span>
+      <button type="button" class="app-device-name" data-device-rename
+              title="Click to rename this device">{{ device_name }}</button>
+    </div>
+    <div class="app-meta" title="Build {{ build_id }}">
+      <span class="app-version">v{{ app_version }}</span> &middot; updated
+      {# data-built-at is what version-watch.js's own tick recomputes this
+         text from -- server-rendered once here so "just now" doesn't sit
+         frozen for whoever leaves the tab open past the minute it stops
+         being true; the poll it already runs once a minute (to catch a
+         redeploy) is what recomputes this too, no second timer. #}
+      <span class="app-updated-ago"
+            data-built-at="{{ build_time | isoformat_utc }}">{{ build_time | relative_time }}</span>
+    </div>
+  </div>
+</nav>

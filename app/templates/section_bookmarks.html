@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }} · Life Dash{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>{{ section.display_title }}</h1>
+  {# Not a form and not a submit: filtering happens on every keystroke against
+     tiles that are already on the page, so there is nothing to send. A real
+     <form> here would also be a plain-HTTP submission, which the browser
+     interrupts with a security warning. #}
+  <input class="bm-search" type="search" data-bm-search
+         placeholder="Filter bookmarks…" aria-label="Filter bookmarks"
+         autocomplete="off" spellcheck="false">
+  <button type="button" class="btn btn-secondary" data-bm-edit>Edit</button>
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+
+{% include "partials/bookmarks_body.html" %}
+
+{# The editor. Everything on one screen, one Save -- the whole page's worth of
+   categories and links as rows you can drag between each other. Hidden until
+   asked for. #}
+<div class="bm-modal-backdrop" data-bm-modal hidden>
+  <div class="bm-modal-panel">
+    <div class="bm-modal-head">
+      <strong>Edit bookmarks</strong>
+      <span class="bm-modal-status" data-bm-status></span>
+      <button type="button" class="btn btn-secondary" data-bm-close>Close</button>
+    </div>
+
+    {# The import preview, hidden until a file is picked. Swapped in whole by
+       bookmarks.js from /ui/bookmarks/import/preview's response -- see that
+       route's own note on why the confirm step re-sends the same file rather
+       than this markup carrying parsed rows forward. #}
+    <div class="bm-import-preview" data-bm-import-preview hidden></div>
+
+    <div class="bm-editor">
+      {% include "partials/bookmarks_editor.html" %}
+    </div>
+
+    <div class="bm-modal-foot">
+      <button type="button" class="btn btn-secondary" data-bm-add-category>
+        + Category
+      </button>
+      <button type="button" class="btn btn-secondary" data-bm-import>
+        Import&hellip;
+      </button>
+      {# Never shown -- picking a file here is what starts the preview
+         request. .html/.htm only at the picker level; the server re-checks
+         size and content regardless of what a browser lets through. #}
+      <input type="file" data-bm-import-file accept=".html,.htm,text/html" hidden>
+      <button type="button" class="btn btn-primary" data-bm-save>Save</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+  <script src="/static/bookmarks.js?v={{ static_version }}"></script>
+{% endblock %}

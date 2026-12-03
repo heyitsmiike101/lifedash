@@ -1,0 +1,116 @@
+{# The homepage's Weather card -- the top of the right-hand third. Its own
+   partial so overview.html stays a layout; nothing polls it (the storm banner
+   inside it re-polls itself, see #storm-banner-slot). Context: `weather`,
+   `sections`, `home_location_state` (all from overview()/_sidebar_context). #}
+{% import "partials/location_hint.html" as loc %}
+{% set df = weather.daily_forecast or {} %}
+{% set today = (df.days or [None])[0] %}
+<section class="home-card">
+  <h2 class="home-card-head">
+    <a href="/weather">{{ sections.weather.display_title if sections.weather else 'Weather' }}</a>
+    <span class="home-card-head-actions">
+      <a class="home-card-open" href="/weather">Open &rarr;</a>
+    </span>
+  </h2>
+
+  {# Re-polled, because this page is the one most likely to be left open all
+     day -- a storm banner that was true this morning is the worst thing a
+     dashboard can show at four in the afternoon. #}
+  <div id="storm-banner-slot" hx-get="/ui/weather/banner"
+       hx-trigger="every 300s" hx-swap="innerHTML">
+    {% include "partials/storm_banner.html" %}
+  </div>
+
+  {# Every number here is allowed to be missing: `high` is None on today once
+     the high has passed, and `current` is None whenever the hourly fetch
+     failed. A card that renders four fifths of itself beats one that 500s.
+
+     Order (slice 10F, fix 1): place, then the temperature/condition/feels
+     row, THEN the alert chip below the numbers -- reading a storm warning
+     before you know what today even looks like put the scariest line first
+     regardless of how minor the rest of the card was, and put the location
+     hint (a settings nag) ahead of the one thing this card exists to show. #}
+  {# home_location_state == "unset" means home is still the seeded placeholder
+     (the geographic centre of the US) -- rendering that spot's real current
+     conditions here read exactly like a genuine personalised forecast, with
+     only a small hint line as the tell. A short empty state replaces the
+     numbers entirely until a real location is set; "unnamed" (real
+     coordinates, no label typed in) still gets the full card, just with the
+     hint in place of a place name, same as before. #}
+  {% if home_location_state == "unset" %}
+  <p class="home-empty">
+    <a href="/settings#location">No location yet &middot; Set your location &rarr;</a>
+  </p>
+  {% elif df.available and df.current %}
+  <div class="home-wx">
+    {% if home_location_state != "named" %}
+    {{ loc.hint(home_location_state, "home-wx-place home-wx-place-unset") }}
+    {% endif %}
+    {% if df.current.temp is not none %}
+    <span class="home-wx-temp">{{ df.current.temp | round | int }}&deg;</span>
+    {% endif %}
+    <span class="home-wx-what">
+      <span class="home-wx-short">{{ df.current.short or '' }}</span>
+      <span class="home-wx-sub">
+        {%- if df.current.feels_like is not none %}
+        Feels {{ df.current.feels_like | round | int }}&deg;
+        {%- endif %}
+        {%- if today and today.high is not none %} &middot;
+        {{ today.high | round | int }}&deg;
+          {%- if today.low is not none %} / {{ today.low | round | int }}&deg;{% endif %}
+        {%- endif %}
+        {# Bracket notation, not dot: "pop" is a real dict METHOD, so
+           df.current.pop resolves to that bound method rather than falling
+           back to the key. Jinja's attr/item fallback only fires when getattr
+           raises, and here it succeeds -- so it renders "<built-in method pop
+           …>% rain" and never errors. Same trap as
+           partials/daily_forecast_strip.html, which carries the same note. #}
+        {%- if df.current['pop'] %} &middot; {{ df.current['pop'] }}% rain{% endif %}
+      </span>
+    </span>
+  </div>
+  {% else %}
+  <p class="home-empty">Weather isn't reachable right now.</p>
+  {% endif %}
+
+  {# The single worst active NWS alert, as a chip through to where the whole
+     list lives. weather.parse_nws_alerts already sorted worst-first, so the
+     first entry IS the one worth a headline here -- no second ranking to
+     keep in sync with the weather page's own. `-full` claims its own row
+     below the numbers instead of the inline chip Today's delegated row
+     shares this same base class with. #}
+  {% if weather.nws_alerts.alerts %}
+  {% set top_alert = weather.nws_alerts.alerts[0] %}
+  <a class="home-alert-chip home-alert-chip-full severity-{{ top_alert.severity|lower }}" href="/weather#alerts">
+    &#9888; {{ top_alert.headline or top_alert.event }}
+  </a>
+  {% endif %}
+
+  {# Anything with a name and a track, in one line each. The full cards, the
+     cone and the radar are what the Weather page is for. #}
+  {% set watching = (weather.storms or []) + (weather.developments or []) %}
+  {% if watching %}
+  <ul class="home-storms">
+    {% for s in watching %}
+    <li>
+      <strong>{{ s.name }}</strong>
+      <span class="home-storm-class">{{ s.classification }}</span>
+      {# The storm/development dicts carry "closest_mi" (see
+         services/weather.py's own _assess_one_storm), never "miles" -- that
+         key belongs to the unrelated distant_storms list (wx_watching.html).
+         "miles" here was always Jinja Undefined, which `is not none` treats
+         as present, so this used to print a bare " mi" with no number for
+         every row. A development with no track toward home still legitimately
+         has closest_mi = None; the Weather page's own Watching panel says
+         "no track toward here" for that case (wx_watching.html), so this
+         reuses the same wording instead of hiding the row. #}
+      {% if s.closest_mi is not none %}
+      <span class="home-storm-miles">{{ s.closest_mi | round | int }} mi</span>
+      {% else %}
+      <span class="home-storm-miles">no track toward here</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>

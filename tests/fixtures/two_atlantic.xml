@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="https://purl.org/dc/elements/1.1/">
+  <channel>
+    <pubDate>Wed, 12 Aug 2026 19:20:18 +0000</pubDate>
+    <lastBuildDate>Wed, 12 Aug 2026 19:20:18 +0000</lastBuildDate>
+    <title>Atlantic Tropical Weather Outlook</title>
+    <description>National Hurricane Center - Atlantic Tropical Weather Outlook</description>
+    <link>https://www.nhc.noaa.gov/</link>
+    <copyright>none</copyright>
+    <managingEditor>nhcwebmaster@noaa.gov (nhcwebmaster)</managingEditor>
+    <language>en-us</language>
+    <webMaster>nhcwebmaster@noaa.gov (nhcwebmaster)</webMaster>
+    <image>
+      <url>https://www.nhc.noaa.gov/gifs/xml_logo_nhc.gif</url>
+      <link>https://www.nhc.noaa.gov/</link>
+      <description>NOAA logo</description>
+      <title>Atlantic Tropical Weather Outlook</title>
+      <width>95</width>
+      <height>45</height>
+    </image>
+    <item>
+      <title>Atlantic Tropical Weather Outlook</title>
+      <description>
+        <![CDATA[000<br />ABNT20 KNHC 121750<br />TWOAT <br /><br />Tropical Weather Outlook<br />NWS National Hurricane Center Miami FL<br />200 PM EDT Wed Aug 12 2026<br /><br />For the North Atlantic...Caribbean Sea and the Gulf of America:<br /><br />Active Systems:<br />The National Hurricane Center is issuing advisories on newly formed <br />Tropical Storm Cristobal, located over the Atlantic west-southwest <br />of the Azores.<br /><br />Central Tropical Atlantic (AL92):<br />An area of showers and thunderstorms associated with a tropical wave <br />is located about 950 miles west-southwest of the Cabo Verde <br />Islands. Environmental conditions are forecast to be conducive for <br />development during the next couple of days, and a tropical <br />depression will likely form while the system moves westward to <br />west-northwestward across the central tropical Atlantic.<br />* Formation chance through 48 hours...high...80 percent.<br />* Formation chance through 7 days...high...80 percent.<br /><br />Eastern Tropical Atlantic:<br />A tropical wave located several hundred miles south of the Cabo <br />Verde Islands is producing disorganized showers and thunderstorms. <br />Environmental conditions are forecast to be generally conducive for <br />some development of this system during the next several days while <br />it moves westward or west-northwestward across the eastern and <br />central tropical Atlantic.<br />* Formation chance through 48 hours...low...20 percent.<br />* Formation chance through 7 days...medium...40 percent.<br /><br />&&<br /><br />Public Advisories on Tropical Storm Cristobal are issued under WMO <br />header WTNT33 KNHC and under AWIPS header MIATCPAT3.<br />Forecast/Advisories on Tropical Storm Cristobal are issued under <br />WMO header WTNT23 KNHC and under AWIPS header MIATCMAT3.<br /><br />$$<br />Forecaster Adams/Pasch]]>
+      </description>
+      <pubDate>Wed, 12 Aug 2026 17:50:29 +0000</pubDate>
+      <link>https://www.nhc.noaa.gov/text/MIATWOAT.shtml</link>
+      <guid>202608121750</guid>
+      <author>nhcwebmaster@noaa.gov (nhcwebmaster)</author>
+    </item>
+  </channel>
+</rss>

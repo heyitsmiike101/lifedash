@@ -1,0 +1,242 @@
+{# The two controls the note modal and, before phase 85 removed it, the
+   composer both used -- the toolbar is now the modal's alone, and the tag
+   field is also shared with Settings' "hide these tags on this device"
+   control (see settings.html).
+
+   Defined once as macros because two copies of either one is how they drift
+   apart from each other a month later. #}
+
+{% macro rich_body(name, compact=false, placeholder='') %}
+{# Slice 6D: a post's body was a plain markdown textarea; it is now the SAME
+   WYSIWYG surface a note is, built on the same toolbar() macro and wired by
+   notes.js's makeEditor (see wirePostRich there) -- a post editor just never
+   gets the note modal's own autosave/collab/colour/pin/reminder/template
+   machinery, because none of it is ever called for one (wirePanel is a note
+   modal thing; a post's editors are their own small surfaces).
+
+   Always starts EMPTY. A fresh post has nothing to prefill; an edit-in-place
+   box (post_card.html) has real stored markdown, but this macro never
+   receives it as HTML -- the box holds it in an unnamed, un-rendered hidden
+   input (data-post-raw-body) instead, and section_posts.html's edit-toggle
+   fetches POST /ui/render on first open to fill this contenteditable, the
+   SAME renderer every other round trip in this app goes through rather than
+   the template injecting either raw markdown OR a second render path of its
+   own. That also means a reply on a page with fifty of them never pays for
+   an editor nobody opened.
+
+   The hidden input is what htmx actually reads on submit: makeEditor's
+   onChange keeps it current with the serialized markdown on every edit
+   (see wirePostRich in notes.js), so there is nothing extra to do at submit
+   time -- unlike a note, which autosaves, a post's hidden field is simply
+   always already right.
+
+   `compact` trims the toolbar to the reply box's reduced set (app.css) --
+   still the one toolbar, not a second macro, so the two can't drift.
+
+   Slice 9G: toolbar(close=False) here -- the modal's own phone-only exit
+   button (see the toolbar() macro below) is a one-per-surface door for a
+   full-screen panel with no other way out; a composer/reply/edit-in-place
+   box is never full-screen and already has its own way to abandon it (tap
+   elsewhere, the section's own Cancel), so a second exit bolted onto ITS
+   toolbar was never earning its place -- it only ate the room the real
+   buttons needed and forced them onto one unreachable scrolling line
+   (app.css's `.post-rich .note-toolbar` wraps them onto a second row
+   instead now that nothing here is fighting for that space). #}
+<div class="post-rich{% if compact %} is-compact{% endif %}" data-post-rich>
+  {{ toolbar(close=False) }}
+  <div class="post-rich-body note-rich is-empty" contenteditable="true" data-post-rich-input
+       data-placeholder="{{ placeholder }}" spellcheck="true" tabindex="0"></div>
+  <input type="hidden" name="{{ name }}" data-post-rich-hidden>
+  <input type="file" multiple data-post-rich-file hidden>
+</div>
+{% endmacro %}
+
+{% macro toolbar(close=true, hint=true) %}
+{# Formats the SELECTION in place -- the surface below is WYSIWYG, so these
+   apply real formatting rather than typing markdown characters into the text.
+   Markdown is what gets stored, never what gets shown.
+
+   Every button is tabindex="-1" on purpose. Tab out of the title used to walk
+   all sixteen of them one at a time before reaching the note, which is not a
+   path anyone wants to take to start typing; now Tab from the title lands in
+   the body. The keyboard route to these commands is the one the hint already
+   advertises -- "/" opens the same block list, and Ctrl+B / Ctrl+I still work
+   -- so nothing is only reachable by mouse. #}
+<div class="note-toolbar" role="toolbar" aria-label="Formatting">
+  {# On a phone this strip is the one line that scrolls sideways (app.css);
+     on a desktop it is `display: contents`, so it lays out exactly as the
+     flat button row always did -- same trick as .note-modal-scroll above. #}
+  <div class="note-toolbar-scroll">
+  {# B/I/S and H1-H3 stay as styled letterforms rather than icons: each one
+     already reads as exactly the mark it produces (a bold "B" IS what Bold
+     does), which is the one case the icon-vocabulary ban's own carve-out
+     allows -- swapping them for glyphs would trade a self-explaining letter
+     for something that needs the tooltip to decode. Every button below still
+     gets an explicit aria-label so it doesn't depend on `title` alone
+     (earlier audit: inconsistent aria-labels on this toolbar). #}
+  <button type="button" tabindex="-1" data-md="bold" title="Bold (Ctrl+B)" aria-label="Bold"><strong>B</strong></button>
+  <button type="button" tabindex="-1" data-md="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
+  <button type="button" tabindex="-1" data-md="strike" title="Strikethrough" aria-label="Strikethrough"><s>S</s></button>
+  <span class="note-toolbar-sep"></span>
+  <button type="button" tabindex="-1" data-md="h1" title="Heading 1" aria-label="Heading 1">H1</button>
+  <button type="button" tabindex="-1" data-md="h2" title="Heading 2" aria-label="Heading 2">H2</button>
+  <button type="button" tabindex="-1" data-md="h3" title="Heading 3" aria-label="Heading 3">H3</button>
+  {# From here down the old buttons were a unicode character standing in for
+     an icon (&para; &bull; &#9744; &#8592; &#8594; &ldquo;), which craft-floor
+     bans outright -- none of these read as the shape of their own result the
+     way "B" or "H1" do. Replaced with inline SVGs in the exact family the
+     sidebar's own .nav-icon glyphs use (app.css's data-icon rules): viewBox
+     0 0 24 24, stroke="currentColor", stroke-width 2, round caps/joins --
+     same technique the Attach button below already established for this
+     toolbar. Sized by the existing .note-toolbar-icon class, no new CSS. #}
+  <button type="button" tabindex="-1" data-md="text" title="Paragraph" aria-label="Paragraph">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M13 4v16"/><path d="M17 4v16"/><path d="M19 4H9.5a4.5 4.5 0 0 0 0 9H13"/>
+    </svg>
+  </button>
+  <button type="button" tabindex="-1" data-md="bullet" title="Bulleted list" aria-label="Bulleted list">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="9" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="9" y1="18" x2="21" y2="18"/>
+      <circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>
+    </svg>
+  </button>
+  <button type="button" tabindex="-1" data-md="number" title="Numbered list" aria-label="Numbered list">1.</button>
+  <button type="button" tabindex="-1" data-md="task" title="To-do list" aria-label="To-do list">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 6-6"/>
+    </svg>
+  </button>
+  {# Tab and Shift+Tab do this on a keyboard. A phone has neither, so without
+     these two a nested list is unreachable on the device most notes get
+     written on. Shown only there -- see the media query in app.css. #}
+  <span class="note-toolbar-sep note-toolbar-mobile"></span>
+  <button type="button" tabindex="-1" class="note-toolbar-mobile" data-md="outdent"
+          title="Outdent (Shift+Tab)" aria-label="Outdent">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="9 8 5 12 9 16"/><line x1="20" y1="6" x2="11" y2="6"/>
+      <line x1="20" y1="12" x2="14" y2="12"/><line x1="20" y1="18" x2="11" y2="18"/>
+    </svg>
+  </button>
+  <button type="button" tabindex="-1" class="note-toolbar-mobile" data-md="indent"
+          title="Indent (Tab)" aria-label="Indent">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="5 8 9 12 5 16"/><line x1="20" y1="6" x2="11" y2="6"/>
+      <line x1="20" y1="12" x2="14" y2="12"/><line x1="20" y1="18" x2="11" y2="18"/>
+    </svg>
+  </button>
+  <span class="note-toolbar-sep"></span>
+  <button type="button" tabindex="-1" data-md="quote" title="Quote" aria-label="Quote">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M9 6H5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3v2a2 2 0 0 1-2 2"/>
+      <path d="M19 6h-4a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3v2a2 2 0 0 1-2 2"/>
+    </svg>
+  </button>
+  {# The &lt;/&gt; button used to make INLINE code, which is not what anyone
+     reaching for a code button on a toolbar means -- "the button doesn't
+     work" was the accurate review. It makes a block now, with the language
+     picker notes.js pins to the block's corner; inline code keeps its own
+     smaller button beside it. #}
+  <button type="button" tabindex="-1" data-md="codeblock" title="Code block" aria-label="Code block">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="16 6 22 12 16 18"/><polyline points="8 18 2 12 8 6"/>
+    </svg>
+  </button>
+  <button type="button" tabindex="-1" data-md="code" title="Inline code" aria-label="Inline code"><code>a</code></button>
+  <button type="button" tabindex="-1" data-md="link" title="Link" aria-label="Link">Link</button>
+  <button type="button" tabindex="-1" data-md="image" title="Insert a photo" aria-label="Insert a photo">Img</button>
+  {# Its own control, not a second use of the photo button. Both end up at the
+     same upload endpoint, but "attach a file" and "insert a photo" are
+     different intentions and only one of them is discoverable as "Img". #}
+  {# An inline SVG rather than the 📎 emoji it used to be: an emoji is drawn by
+     the OS, so it arrived full-colour and a different size on every device and
+     was the one button in the row that did not match the others. This inherits
+     currentColor and the toolbar's own sizing. #}
+  <button type="button" tabindex="-1" data-md="attach" title="Attach a file" aria-label="Attach a file">
+    <svg class="note-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+    </svg>
+  </button>
+  {# Slice 16A (BRIEF item 5): The owner asked for this line gone from the note
+     editor -- both tricks it named are in the help drawer instead
+     (templates/help/_using_notes.html's own "Slash menu" and "Attachments"
+     entries). `hint` stays true by default so the post composer, the other
+     caller of this one shared macro, is untouched -- only note_editor_modal.html
+     now passes hint=False. #}
+  {% if hint %}
+  <span class="note-toolbar-hint">type <kbd>/</kbd> for blocks &middot; drop files or folders anywhere</span>
+  {% endif %}
+  </div>
+  {# Phone only (app.css) -- the title row's own Close scrolls away with the
+     rest of .note-modal-titlebar, and on the width where the toolbar is the
+     one thing that never leaves, this is what keeps an exit reachable
+     mid-note. Its own attribute, not data-note-modal-close: every webkit
+     check script that clicks "[data-note-modal-close]" expects exactly one
+     match, and this button exists in the DOM (merely display:none) even at
+     desktop widths where those scripts run. notes.js still wires it to the
+     exact same close function as the title row's own button -- see
+     wirePanel's doClose -- so this is a second SELECTOR, never a second
+     close implementation. #}
+  {% if close %}
+  <button type="button" tabindex="-1" class="note-toolbar-close"
+          data-note-toolbar-close aria-label="Close this note">Close</button>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro tag_field(name, value, available, placeholder='add a tag', suggest=false, prefix='#') %}
+{# The typed-entry box CLOSES where the existing tags begin: the bordered field
+   is for making a tag that doesn't exist yet, and the buttons beside it are the
+   tags that already do. One box around both read as though clicking a chip was
+   editing the text.
+
+   `prefix`: the chip decoration is "#tag" everywhere this macro was used
+   before -- a caller over a HANDLE vocabulary instead can pass "@" for the
+   readable form. notes.js's tag-chip widget reads `data-tag-prefix` off
+   this wrapper and falls back to "#" when it's absent, so every existing
+   caller (all of which still want "#") needed no change at all. #}
+<div class="tag-row" data-tag-input data-tag-prefix="{{ prefix }}" data-available="{{ available | join(' ') }}">
+  <div class="tag-input">
+    <input type="hidden" name="{{ name }}" value="{{ value | join(' ') }}">
+    {# list= gives free text WITH autofill: the browser suggests existing tags
+       as you type but never restricts you to them, which is the behaviour a
+       <select> could not have. The chips beside it are now only the tags
+       actually ON this note -- showing every tag in the app as a chip made an
+       unapplied one look applied, which is a genuinely alarming thing to see
+       on a note you are in the middle of editing. #}
+    {# aria-label repeats the placeholder rather than a fixed "Add a tag" --
+       every caller already passes a placeholder specific to what it's doing
+       (settings' own hide-list uses "add a tag to hide") and a placeholder
+       alone is not an accessible name (UI review, [P2] unlabeled inputs). #}
+    <input class="tag-input-entry" type="text" autocomplete="off"
+           list="{{ name }}-tag-options" placeholder="{{ placeholder }}"
+           aria-label="{{ placeholder }}">
+    <datalist id="{{ name }}-tag-options">
+      {% for tag in available %}<option value="{{ tag }}"></option>{% endfor %}
+    </datalist>
+  </div>
+  <div class="tag-chips" data-tag-chips></div>
+  {# Every tag that already exists, greyed, on the COMPOSER only.
+     On a note you are part-way through editing these were genuinely alarming
+     -- an unapplied chip beside the applied ones reads as "this note is tagged
+     #medical" at a glance -- which is why they were taken out. On a new note
+     there is nothing yet to misread: the note has no tags, so a row of grey
+     ones can only be a list of what is available. Applied tags leave this row
+     and appear as real chips above, so the two can never be confused. #}
+  {% if suggest and available %}
+  <div class="tag-suggest" data-tag-suggest>
+    {% for tag in available %}
+    <button type="button" class="tag-suggest-chip" tabindex="-1"
+            data-tag-suggestion="{{ tag }}" title="{{ prefix }}{{ tag }}">{{ prefix }}{{ tag }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endmacro %}

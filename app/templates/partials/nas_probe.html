@@ -1,0 +1,49 @@
+{# What Test connection answers with: whether the login worked, and the shares
+   that login can see.
+
+   An <input list=...> rather than a <select>: it is a dropdown you can open,
+   AND you can type into it, which is what makes it searchable and what keeps
+   it usable on a host that refuses to enumerate. A <select> would be a dead
+   end exactly when enumeration fails, which is the case this has to survive.
+
+   `probe_ran` is false on first render, so a form that has never been tested
+   shows the field with whatever was saved and no list behind it. #}
+<div class="nas-probe" id="nas-probe-{{ entry_id or 'new' }}">
+  {% if probe_ran %}
+  <p class="nas-probe-status {{ 'ok' if probe_ok else 'bad' }}">
+    {% if probe_ok %}
+      Connected as <strong>{{ probe_user or 'guest' }}</strong>.
+      {# Said at setup time, because "why did my upload fail" is a much worse
+         way to learn it. Only shown when the share actually refused a write. #}
+      {% if probe_read_only %}<strong>Read-only</strong> &mdash;
+        this login can browse and download here, but not add or change anything.
+      {% endif %}
+      {% if shares %}
+        {{ shares | length }} share{{ '' if shares | length == 1 else 's' }} to choose from.
+      {% else %}
+        This host would not list its shares &mdash; type the name below.
+        {% if share_error %}<span class="nas-probe-why">({{ share_error }})</span>{% endif %}
+      {% endif %}
+    {% else %}
+      {{ probe_error or 'Could not connect.' }}
+    {% endif %}
+  </p>
+  {% endif %}
+
+  <div class="form-row">
+    <label>Share
+      <input type="text" name="share" value="{{ share or '' }}"
+             list="nas-shares-{{ entry_id or 'new' }}"
+             placeholder="{{ 'pick one, or type it' if shares else 'test the connection to list them' }}"
+             autocomplete="off" spellcheck="false">
+      {% if shares %}
+      <datalist id="nas-shares-{{ entry_id or 'new' }}">
+        {% for name, comment in shares %}
+        <option value="{{ name }}">{{ comment }}</option>
+        {% endfor %}
+      </datalist>
+      {% endif %}
+      <span class="field-hint">The share Files browses on this host.</span>
+    </label>
+  </div>
+</div>

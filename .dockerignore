@@ -1,0 +1,22 @@
+data/
+skills/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.DS_Store
+README.md
+CLAUDE.md
+# Local secrets and deploy config. Nothing in the image reads them (the
+# Dockerfile COPYs only pyproject.toml, app/, tests/, tools/webkit/*.mjs, tools/demo_seed.py), and
+# a COPY . would bake them into a layer.
+.env
+.env.*
+!.env.example
+.deploy.env
+.deploy.env.*
+!.deploy.env.example
+# Pulled-off-host backups and scratch screenshots: user data / noise, not build input.
+backups/
+*.png

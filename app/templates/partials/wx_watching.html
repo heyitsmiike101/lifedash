@@ -1,0 +1,126 @@
+{# The `current_storms`-driven "Watching" panel (17D): developments, invests,
+   and far-away named systems. Its own partial with a stable id for the same
+   reason wx_storms.html has one -- POST /ui/weather/refresh's OOB reply.
+   Deliberately does NOT pull in the radar section beside it in
+   weather_body.html's .radar-row: radar comes from the daily-forecast fetch,
+   a different cache key on a different TTL, and a current_storms refresh has
+   nothing new to say about it.
+
+   Known gap, left as-is (17D): when there is NOTHING to watch, this renders
+   nothing at all on an ordinary page load -- same as before this slice --
+   rather than an empty placeholder that would carry the id. So a refresh
+   that discovers a brand-new development on a page that currently shows none
+   can't OOB it into existence; it surfaces on the next full page load
+   instead. The `elif oob` branch below only handles the opposite direction
+   (something WAS showing, a refresh finds nothing left to watch) since
+   that's the case a page already has the id to swap. #}
+{% if weather.developments or weather.invests or weather.distant_storms %}
+{% set watch_count = (weather.developments | length) + (weather.invests | length) %}
+<section class="forecast-panel developments-panel" id="wx-watching"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <h2 class="section-subhead">Watching
+    <span class="radar-station">{{ watch_count }} system{{ '' if watch_count == 1 else 's' }}</span>
+  </h2>
+  {# One map per ACTIVE basin (weather.outlooks -- home's own, plus whichever
+     of "East coast"/"West coast" Settings has checked), each gated on its
+     OWN invests rather than the page-wide list: a panel showing only tracked
+     systems is showing things the outlook map does not draw, and a basin map
+     with nothing hatched on it is a picture of nothing. In the default,
+     nothing-checked case this list has exactly one entry -- home's basin --
+     so this renders identically to the single `weather.outlook` image it
+     replaces. #}
+  {% for ol in weather.outlooks %}
+  {% if ol.invests and ol.graphic %}
+  <a class="two-map-link" href="{{ ol.page }}" target="_blank" rel="noopener">
+    <img class="two-map" src="{{ ol.graphic }}" loading="lazy"
+         alt="NHC 7-day tropical weather outlook for the {{ ol.basin_label or 'Atlantic' }}">
+  </a>
+  {% endif %}
+  {% endfor %}
+
+  <ul class="dev-list">
+    {# Tracked first: a system NHC is already advising on is further along than
+       an area it is only watching, and closest-approach beats a percentage. #}
+    {% for dev in weather.developments %}
+    <li class="dev-item threat-{{ dev.threat_level }}">
+      <div class="dev-head">
+        <span class="dev-name">{{ dev.name or dev.storm_id }}</span>
+        {% if dev.saffir %}<span class="dev-class">{{ dev.saffir.label }}</span>
+        {% elif dev.classification %}<span class="dev-class">{{ dev.classification }}</span>{% endif %}
+        {% if weather.outlooks|length > 1 and dev.basin_label %}
+        <span class="dev-basin">{{ dev.basin_label }}</span>
+        {% endif %}
+      </div>
+      <div class="dev-meta">
+        {% if dev.closest_mi %}
+        <span>closest ~{{ dev.closest_mi | round | int }} mi{% if dev.lead_hours %} in {{ dev.lead_hours | round | int }}h{% endif %}</span>
+        {% else %}
+        <span>no track toward here</span>
+        {% endif %}
+        {% if dev.advisory_url %}
+        <a href="{{ dev.advisory_url }}" target="_blank" rel="noopener">advisory &rarr;</a>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+
+    {# The invests. No track, so no closest approach and no cone -- what there
+       IS to say about one is how likely it is to become something, which is
+       exactly what the outlook gives. #}
+    {% for inv in weather.invests %}
+    <li class="dev-item is-invest">
+      <div class="dev-head">
+        <span class="dev-name">{{ inv.title }}</span>
+        {% if inv.id %}<span class="dev-class">{{ inv.id }}</span>{% endif %}
+        {% if weather.outlooks|length > 1 and inv.basin_label %}
+        <span class="dev-basin">{{ inv.basin_label }}</span>
+        {% endif %}
+      </div>
+      <div class="dev-meta">
+        {% if inv.chance_7d %}
+        <span class="dev-chance chance-{{ inv.chance_7d.level }}">
+          {{ inv.chance_7d.percent }}% in 7 days
+        </span>
+        {% endif %}
+        {% if inv.chance_48h %}
+        <span class="dev-chance-48">{{ inv.chance_48h.percent }}% in 48h</span>
+        {% endif %}
+      </div>
+      {% if inv.text %}<p class="dev-text">{{ inv.text }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {# Named storms too far away to assess. They get a line rather than a card:
+     the point is only that the page stops saying "nothing out there" while the
+     map beside it draws one by name. #}
+  {% if weather.distant_storms %}
+  <ul class="dev-list dev-distant">
+    {% for far in weather.distant_storms %}
+    <li class="dev-item is-distant">
+      <div class="dev-head">
+        <span class="dev-name">{{ far.name }}</span>
+        {% if far.classification %}<span class="dev-class">{{ far.classification }}</span>{% endif %}
+        {% if weather.outlooks|length > 1 and far.basin_label %}
+        <span class="dev-basin">{{ far.basin_label }}</span>
+        {% endif %}
+        <span class="dev-far">{{ "{:,}".format(far.miles) }} mi away</span>
+      </div>
+      <div class="dev-meta">
+        <span>too far to affect here &mdash; not tracked</span>
+        {% if far.advisory_url %}
+        <a href="{{ far.advisory_url }}" target="_blank" rel="noopener">advisory &rarr;</a>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  <p class="strip-note">
+    Not tropical storms yet &middot;
+    <a href="{{ weather.outlook.page }}" target="_blank" rel="noopener">NHC outlook</a>
+    {% if weather.outlook.stale %}&middot; last known reading{% endif %}
+  </p>
+</section>
+{% elif oob %}
+<section class="forecast-panel developments-panel" id="wx-watching" hx-swap-oob="true" hidden></section>
+{% endif %}

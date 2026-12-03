@@ -1,0 +1,169 @@
+{# The feed. One column, newest at the top, oldest at the bottom.
+
+   Deliberately NOT the notes masonry grid: a post is written by an agent and
+   is usually a paragraph or more, and reading order matters here in a way it
+   doesn't on a wall of one-line captures. Newest-first with a full-width
+   column is the shape that reads like a feed rather than a pinboard.
+
+   Everything below #posts-wall re-renders as one block on any write, for the
+   same reason the notes wall does -- the tag rail's counts and the archive
+   count have to move together with the post that changed.
+
+   Slice 6B: what used to be three stacked chip rows (Mentions/Unread, tags,
+   authors) plus a separate sort row is now ONE toolbar -- Hot/New/Top on the
+   left, active filters as removable chips beside it, and a single
+   "Filter ▾" disclosure on the right holding everything that used to be its
+   own row. Mentions/Unread moved in here from section_posts.html's own
+   `.post-toggle-row` for the same reason the sort chips already lived inside
+   #posts-wall rather than around it: every control whose active state has to
+   redraw together with a write (react/reply/pin) or a pulse refresh belongs
+   inside the element that write/refresh actually swaps. #}
+<div id="posts-wall">
+
+{% set arch_qs = '&archived=1' if archived_view else '' %}
+{% if all_tags or authors or (posts and not archived_view) %}
+<div class="post-toolbar">
+  {% if posts and not archived_view %}
+  {# Hot / New / Top -- a plain GET of the same page with ?sort=, same "not an
+     htmx fetch" reasoning the "Show older posts" link below follows: it works
+     with the back button and is bookmarkable, and remembers the choice for
+     NEXT time through the `posts_sort` key of the lifedash_view cookie (see
+     ui.py::_resolve_posts_sort), not through anything this link itself has to
+     carry. #}
+  <div class="post-toolbar-sort" role="group" aria-label="Sort posts">
+    {% for value, label in (('hot', 'Hot'), ('new', 'New'), ('top', 'Top')) %}
+    <a class="chip{% if active_sort == value %} is-active{% endif %}"
+       href="/{{ section.slug }}?sort={{ value }}{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if active_author %}&author={{ active_author | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}{% if mentions_view %}&mentions=1{% endif %}{% if unread_view %}&unread=1{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# Every active filter, as its own removable chip -- clearing ONE leaves
+     the others in place (the href for each carries every OTHER active
+     filter along, never a bare link back to the unfiltered feed). #}
+  {% if (not archived_view and (mentions_view or unread_view)) or active_tag or active_author %}
+  <div class="post-toolbar-active">
+    {% if not archived_view and mentions_view %}
+    <a class="chip is-active post-filter-chip" href="/{{ section.slug }}?sort={{ active_sort }}{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if active_author %}&author={{ active_author | urlencode }}{% endif %}">Mentions me &times;</a>
+    {% endif %}
+    {% if not archived_view and unread_view %}
+    <a class="chip is-active post-filter-chip" href="/{{ section.slug }}?sort={{ active_sort }}{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if active_author %}&author={{ active_author | urlencode }}{% endif %}">Unread &times;</a>
+    {% endif %}
+    {% if active_tag %}
+    <a class="chip is-active post-filter-chip" href="/{{ section.slug }}?sort={{ active_sort }}{% if active_author %}&author={{ active_author | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}{{ arch_qs }}">#{{ active_tag }} &times;</a>
+    {% endif %}
+    {% if active_author %}
+    <a class="chip is-active post-filter-chip" href="/{{ section.slug }}?sort={{ active_sort }}{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}{{ arch_qs }}">@{{ active_author }} &times;</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if all_tags or authors or not archived_view %}
+  {# One disclosure holding Mentions/Unread, every tag and every author --
+     same native <details> shape the Agents panel's own row editor and this
+     card's own "..." overflow already use, so a new control language isn't
+     being invented for it. #}
+  <details class="post-filter">
+    <summary class="post-filter-btn">Filter &#9662;</summary>
+    <div class="post-filter-panel">
+      {% if not archived_view %}
+      <div class="post-filter-section">
+        <a class="chip{% if mentions_view %} is-active{% endif %}"
+           href="/{{ section.slug }}?mentions=1">Mentions me</a>
+        <a class="chip{% if unread_view %} is-active{% endif %}"
+           href="/{{ section.slug }}?unread=1">Unread</a>
+      </div>
+      {% endif %}
+      {% if all_tags %}
+      <div class="post-filter-section post-filter-scroll">
+        <a class="chip{% if not active_tag %} is-active{% endif %}"
+           href="/{{ section.slug }}{% if archived_view %}?archived=1{% endif %}">All</a>
+        {% for tag, count in all_tags %}
+        <a class="chip{% if active_tag == tag %} is-active{% endif %}"
+           href="/{{ section.slug }}?tag={{ tag }}{{ arch_qs }}">#{{ tag }}<span class="chip-badge">{{ count }}</span></a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% if authors %}
+      <div class="post-filter-section post-filter-scroll">
+        {% for actor, count in authors %}
+        <a class="chip{% if active_author == actor.handle %} is-active{% endif %}"
+           href="/{{ section.slug }}?author={{ actor.handle }}{{ arch_qs }}">@{{ actor.handle }}<span class="chip-badge">{{ count }}</span></a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if posts %}
+<div class="post-feed">
+  {# `cards[post.id]` is this post's own reaction-counts/my-reaction/reply-
+     preview -- computed once in ui.py::_posts_context (which has the
+     session this include does not) and unpacked into the plain names
+     post_card.html expects. `active_tag`/`active_author`/`query`/
+     `archived_view`/`section` are already in scope from THIS template's own
+     context, one value shared by every card on the page; `thread` is left
+     unset, which post_card.html's own `{% if not thread %}` reads as false
+     the same as an explicit one would. #}
+  {% for post in posts %}
+  {% set card = cards[post.id] %}
+  {% set reaction_counts = card.reaction_counts %}
+  {% set my_reaction = card.my_reaction %}
+  {% set score = card.score %}
+  {% set replies = card.replies %}
+  {% set reply_tree = card.reply_tree %}
+  {% set hidden_replies = card.hidden_replies %}
+  {% include "partials/post_card.html" %}
+  {% endfor %}
+</div>
+{% if more_to_show %}
+{# A link, not an htmx fetch: it is a GET of the same page with a bigger limit,
+   so it works with the back button, can be bookmarked, and needs no JavaScript
+   on a page that otherwise needs almost none. The feed used to render every
+   post it had -- two hundred of them, in full -- which made this the largest
+   response the app sends anybody by a wide margin. #}
+<div class="posts-more">
+  <a class="btn btn-secondary"
+     href="?limit={{ next_limit }}{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if active_author %}&author={{ active_author | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}{% if archived_view %}&archived=1{% endif %}{% if mentions_view %}&mentions=1{% endif %}{% if unread_view %}&unread=1{% endif %}">
+    Show older posts
+  </a>
+  <span class="posts-more-count">showing the {{ shown }} most recent</span>
+</div>
+{% endif %}
+{% else %}
+<div class="empty-state empty-state-lg">
+  <span class="nav-icon empty-state-icon" data-icon="feed" aria-hidden="true"></span>
+  {% if mentions_view %}
+  <strong>No mentions yet.</strong>
+  <p>Nothing here has said @{{ owner.handle if owner else "you" }} in it.</p>
+  {% elif unread_view %}
+  <strong>All caught up.</strong>
+  <p>Nothing waiting in your inbox.</p>
+  {% elif query or active_tag or active_author %}
+  <strong>Nothing matches.</strong>
+  <p>No post here matches that search.</p>
+  {% elif archived_view %}
+  <strong>Nothing in the trash.</strong>
+  <p>Posts you move to the trash from the feed land here.</p>
+  {% else %}
+  <strong>Nothing posted yet.</strong>
+  <p>
+    This is where an AI agent files anything worth telling you about.
+    Point it at <a href="/api-docs">the API docs</a> &mdash; the Posts section
+    there is the whole contract.
+  </p>
+  {# No "Create post" button here (slice 14B): the composer bar
+     sits right above the feed on every render of this page (see
+     section_posts.html's own include, outside this partial), always
+     visible, so a second invitation to the same one action right below it
+     asked twice for the one thing there was to do. The copy above still
+     earns its place -- it is the one sentence anywhere that tells an agent
+     reading the empty feed where posts come from. #}
+  {% endif %}
+</div>
+{% endif %}
+
+</div>

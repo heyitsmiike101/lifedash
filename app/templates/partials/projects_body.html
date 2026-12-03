@@ -1,0 +1,315 @@
+{# The whole of Projects below its page-header: the project grid with nothing
+   picked, or one board's own switcher + tabs + view. Every write re-renders
+   this single fragment (see _projects_response in ui.py) -- the same "one
+   fragment, every write" contract notes_body.html keeps for #notes-wall.
+
+   `data-pulse-*` only appears once a project is open: the grid has nothing
+   moving fast enough to poll for, and pulse.js no-ops on an empty
+   data-pulse-url anyway (see its own guard), so this is belt and braces
+   more than strictly required. #}
+<div id="projects-body"
+     {% if project %}
+     data-project-id="{{ project.id }}" data-view="{{ view }}"
+     data-board-col-width="{{ project.col_width or 'normal' }}"
+     data-pulse-url="/ui/projects/{{ project.id }}/pulse"
+     data-pulse-target="#projects-body"
+     data-pulse-refresh="/ui/projects/{{ project.id }}/body?view={{ view }}{% if view == 'list' %}&sort={{ sort }}&dir={{ direction }}{% elif view == 'calendar' %}&month={{ '%04d' | format(calendar_year) }}-{{ '%02d' | format(calendar_month) }}{% endif %}"
+     data-pulse-interval="10000" data-pulse-editing="true"
+     {% endif %}>
+
+{% if not project %}
+{# --------------------------------------------------------------- the grid #}
+{# A card-shaped composer, same "one quiet line that IS the form" idea as
+   Notes' own .note-start-line -- but a project needs a name AND a colour AND
+   an emoji up front (an item can always fill those in later, a board's own
+   switcher chip cannot), so this is the one composer on the whole site that
+   stays a real form instead of an instant-create button. #}
+<form class="project-compose" hx-post="/ui/projects" hx-target="#projects-body" hx-swap="outerHTML">
+  <input type="text" name="name" id="project-compose-name" class="project-compose-name" placeholder="New project name…"
+         aria-label="New project name" required maxlength="120">
+  <div class="project-compose-row">
+    {# Swatch buttons, same pattern as the note editor's own colour picker
+       (note_editor_modal.html) rather than a radio circle sitting next to
+       every dot -- the owner: "you should just choose a color the same as the
+       notes." The compose form still posts a plain "color" field over
+       htmx, so a hidden input carries the chosen value and
+       wireProjectColorPicker (projects.js) keeps it, the `is-on` class and
+       `aria-pressed` all in sync on click. #}
+    <input type="hidden" name="color" value="" data-project-color-input>
+    <span class="note-color-pick" role="group" aria-label="Project colour" data-project-color-pick>
+      <button type="button" class="note-color-dot is-none is-on" title="No colour" aria-label="No colour"
+              aria-pressed="true" data-project-color=""></button>
+      {% for c in note_colors %}
+      <button type="button" class="note-color-dot note-color-{{ c }}" title="{{ c | capitalize }}"
+              aria-label="{{ c | capitalize }}" aria-pressed="false" data-project-color="{{ c }}"></button>
+      {% endfor %}
+    </span>
+    <input type="text" name="icon" class="project-compose-icon" placeholder="🗂" maxlength="8"
+           title="Project emoji (optional)" aria-label="Project emoji (optional)">
+    <button type="submit" class="btn btn-secondary">+ New project</button>
+  </div>
+</form>
+
+{% if grid_projects %}
+<div class="project-grid">
+  {% for p in grid_projects %}
+  {% set done, total = progress[p.id] %}
+  {% set c = counts[p.id] %}
+  <a class="project-card{% if p.color %} note-color-{{ p.color }}{% endif %}" href="/projects?project={{ p.id }}">
+    <div class="project-card-head">
+      <span class="project-card-avatar">{{ p.icon or (p.name[:1] | upper) }}</span>
+      <strong class="project-card-name">{{ p.name }}</strong>
+    </div>
+    {% if p.description %}<p class="project-card-desc">{{ p.description | truncate(80) }}</p>{% endif %}
+    <div class="project-card-meta">
+      <span>{{ c.total }} item{{ '' if c.total == 1 else 's' }}</span>
+      {% if c.overdue %}<span class="chip chip-overdue">{{ c.overdue }} overdue</span>{% endif %}
+      {% if c.soon %}<span class="chip chip-soon">{{ c.soon }} due soon</span>{% endif %}
+      <span class="project-card-updated">updated {{ c.updated_at | relative_time }}</span>
+    </div>
+    <div class="project-card-progress">
+      <div class="project-card-bar"><span style="width: {{ ((100 * done / total) | round | int) if total else 0 }}%"></span></div>
+      <span class="project-card-count">{{ done }}/{{ total }}</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state empty-state-lg">
+  <span class="nav-icon empty-state-icon" data-icon="board" aria-hidden="true"></span>
+  {% if archived_view %}
+  <strong>No archived projects.</strong>
+  <p>Anything you archive lands here, restorable any time.</p>
+  {% else %}
+  <strong>No projects yet.</strong>
+  <p>Start one above &mdash; three columns (Backlog, Doing, Done) are waiting for it.</p>
+  {# Focuses the always-present compose form's own name field rather than
+     duplicating it -- navigating to an input's own id focuses it, same as
+     clicking into it, so this needs no JS of its own. #}
+  <a class="btn btn-primary empty-state-action" href="#project-compose-name">New project</a>
+  {% endif %}
+</div>
+{% endif %}
+
+<a class="project-archived-toggle" href="/projects{% if not archived_view %}?archived=1{% endif %}">
+  {{ 'Back to projects' if archived_view else 'Archived projects' }}
+</a>
+
+{% else %}
+{# ----------------------------------------------------------- one board #}
+<div class="page-header project-head">
+  {# Inside the header, not a line above it. On desktop `flex-basis: 100%`
+     (app.css) makes it wrap to its own first line exactly where it has
+     always sat; on a phone that basis is dropped and it becomes the compact
+     back arrow at the start of the title row, which is one whole row of
+     chrome bought back on a 375px screen. The word is hidden there, not the
+     link -- `aria-label` keeps the name it is announced by either way. #}
+  <a class="project-back-link" href="/projects" aria-label="All projects">
+    <span aria-hidden="true">&larr;</span>
+    <span class="project-back-word">All projects</span>
+  </a>
+
+  <h1 class="project-title{% if project.color %} note-color-{{ project.color }}{% endif %}">
+    <span class="project-title-avatar" aria-hidden="true">{{ project.icon or (project.name[:1] | upper) }}</span>
+    {# Slice 9H: the name used to be a bare text node, a flex ITEM of the h1
+       (.project-title is itself `display: flex`, for the avatar) with no
+       min-width of its own -- a text node's default min-width is its own
+       full nowrap content width, so a long name simply refused to shrink,
+       forcing "?"/⋮ off the row entirely rather than truncating. Wrapping it
+       in its own span gives app.css's own .project-title-text rule
+       (min-width:0 + ellipsis) something to actually apply to. #}
+    <span class="project-title-text">{{ project.name }}</span>
+  </h1>
+
+  {# The switcher: a closed-by-default dropdown, not a wall of chips -- see
+     BRIEF_6A_projects_polish.md. The h1 right next to this already names the
+     current project, so the chip no longer repeats it -- "Switch project" is
+     the action, not a second copy of the title, and the colour dot moves
+     into the panel rows below (each already carries its own project's dot)
+     instead of sitting on the chip pointing at a name that's already there.
+     Below 700px the label itself hides (app.css) and the caret stands alone,
+     with `aria-label` on the summary keeping it announced either way. #}
+  <details class="project-switcher-menu" role="group" aria-label="Switch project">
+    <summary class="btn btn-secondary" aria-label="Switch project">
+      <span class="project-switcher-label">Switch project</span>
+      <span aria-hidden="true">&#9662;</span>
+    </summary>
+    <div class="project-switcher-panel">
+      {% for p in projects %}
+      {% set done, total = progress[p.id] %}
+      <a class="project-switcher-row{% if p.id == project.id %} is-active{% endif %}"
+         href="/projects?project={{ p.id }}&view={{ view }}">
+        <span class="project-chip-dot{% if p.color %} note-color-{{ p.color }}{% endif %}"></span>
+        {{ p.name }}
+        <span class="chip-badge">{{ done }}/{{ total }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </details>
+
+  {# The project menu: rename/colour/archive, folded into one details/summary
+     disclosure rather than a JS-driven popover -- there is nothing here that
+     needs to feel live, and this needs no script of its own to open. Slice
+     9H moved it up here, right beside the switcher it used to sit a whole
+     header away from (see BRIEF_9H's own "the ⋮ sits next to the switcher,
+     not orphaned after + Add" finding) -- desktop reads the pair as "name
+     the board, or manage it" in one place now instead of two. #}
+  <details class="project-menu">
+    <summary class="btn btn-secondary" aria-label="Project menu">&#8942;</summary>
+    {# Phone only (app.css): this panel becomes a bottom sheet, which puts it
+       ON TOP of the ⋮ that opened it -- so it needs a way out that isn't the
+       control it is now covering. The scrim is inert furniture with no hx
+       attributes of its own; projects.js closes the enclosing <details> from
+       a delegated click on either this or the Done button below. Both are
+       display:none on desktop, where the caret-anchored popover already
+       closes by clicking away from it. #}
+    <div class="sheet-scrim" data-sheet-close aria-hidden="true"></div>
+    <div class="project-menu-panel">
+      <div class="sheet-head">
+        <span class="sheet-title">Project</span>
+        <button type="button" class="btn btn-secondary sheet-done" data-sheet-close>Done</button>
+      </div>
+      {# Phone-only: the switcher above (.project-switcher-menu) hides below
+         700px (app.css) and its rows move in here instead, so "switch
+         board" is still one tap away behind the ⋮ rather than gone -- see
+         BRIEF_9H's own "the switcher dropdown moves INTO the ⋮ menu on
+         phones" finding. Same rows, same href, same active project --
+         reusing projects_body.html's own `projects`/`progress` loop rather
+         than a second query for them. #}
+      <div class="project-menu-switcher">
+        <span class="board-filter-label">Switch project</span>
+        {% for p in projects %}
+        {% set done, total = progress[p.id] %}
+        <a class="project-switcher-row{% if p.id == project.id %} is-active{% endif %}"
+           href="/projects?project={{ p.id }}&view={{ view }}">
+          <span class="project-chip-dot{% if p.color %} note-color-{{ p.color }}{% endif %}"></span>
+          {{ p.name }}
+          <span class="chip-badge">{{ done }}/{{ total }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      <form class="project-menu-form"
+            hx-post="/ui/projects/{{ project.id }}/edit" hx-target="#projects-body" hx-swap="outerHTML">
+        <input type="hidden" name="view" value="{{ view }}">
+        <label>Name
+          <input type="text" name="name" value="{{ project.name }}" maxlength="120">
+        </label>
+        <label>Description
+          <textarea name="description" rows="2">{{ project.description }}</textarea>
+        </label>
+        <label>Column width
+          <select name="col_width" aria-label="Column width">
+            {% for value, label in (('narrow', 'Narrow'), ('normal', 'Normal'), ('wide', 'Wide'), ('xwide', 'Extra wide')) %}
+            <option value="{{ value }}"{% if (project.col_width or 'normal') == value %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Colour</label>
+        {# Same swatch buttons as the compose form above (and the note
+           editor's own picker) -- slice 12C converted the compose form and
+           left this one a `<select>` by mistake. Reusing the exact
+           `[data-project-color-pick]` markup keeps projects.js's existing
+           delegated click handler working here with no changes: it walks up
+           from the click to `.parentElement`'s `[data-project-color-input]`,
+           so this hidden input + swatch span is a self-contained unit. #}
+        <input type="hidden" name="color" value="{{ project.color or '' }}" data-project-color-input>
+        <span class="note-color-pick" role="group" aria-label="Project colour" data-project-color-pick>
+          <button type="button" class="note-color-dot is-none{% if not project.color %} is-on{% endif %}" title="No colour" aria-label="No colour"
+                  aria-pressed="{{ 'true' if not project.color else 'false' }}" data-project-color=""></button>
+          {% for c in note_colors %}
+          <button type="button" class="note-color-dot note-color-{{ c }}{% if project.color == c %} is-on{% endif %}" title="{{ c | capitalize }}"
+                  aria-label="{{ c | capitalize }}" aria-pressed="{{ 'true' if project.color == c else 'false' }}" data-project-color="{{ c }}"></button>
+          {% endfor %}
+        </span>
+        <button type="submit" class="btn btn-secondary">Save</button>
+      </form>
+      <button type="button" class="btn btn-danger"
+              hx-post="/ui/projects/{{ project.id }}/archive">Archive this project</button>
+    </div>
+  </details>
+
+  {# Every other section header carries this same button (section_*.html) --
+     a board never had one at all before this slice, which is also why the
+     phone WebKit check (BRIEF_9H) has a leg for /projects?view=board and not
+     just the grid. #}
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+
+  {# Slice 9H: forces a line break in the flex-wrapped header on a phone --
+     zero-content, zero-height, invisible on desktop (display:none there),
+     and 100% wide only inside the narrow/phone media query. A flex row wraps
+     in ORDER, not DOM position, but this header no longer needs `order` at
+     all: the title/switcher/⋮/? cluster and the tabs/+Add cluster are
+     already grouped in that DOM order above/below this break, so a plain
+     forced line here is enough to put one cluster per row on a phone while
+     leaving desktop (where this stays `display: none`) untouched. #}
+  <span class="project-head-break" aria-hidden="true"></span>
+
+  {# Slice 12D: the four views are a SEGMENTED CONTROL, not a scrolling row
+     of loose chips. On a phone (app.css) the track is full width and the
+     four segments split it evenly, so nothing scrolls sideways and nothing
+     hides past an invisible edge -- "which view am I on" is answered by a
+     filled segment inside a track, the way a phone's own segmented controls
+     answer it, instead of by one chip among four that happen to be outlined.
+     `aria-selected` is the other half of that answer: these carried `role=tab`
+     with only a CSS class saying which was current, so a screen reader read
+     four identical tabs and no selection at all. #}
+  <div class="project-tabs" role="tablist" aria-label="View">
+    {% for v in ("board", "list", "gantt", "calendar") %}
+    <a class="chip project-tab{% if view == v %} is-active{% endif %}" role="tab"
+       aria-selected="{{ 'true' if view == v else 'false' }}"
+       href="/projects?project={{ project.id }}&view={{ v }}">{{ v | capitalize }}</a>
+    {% endfor %}
+  </div>
+
+  {# "+" quick add (slice 9A) -- a title, an optional bucket and an optional
+     due date, no editor modal. A native <details> popover, same "no
+     JavaScript required to open it" shape as the switcher/project menu
+     disclosures above; the "n" keyboard shortcut (projects.js) just sets
+     `.open = true` on this same element rather than duplicating its markup.
+     Pinned last so it lands at the right end of the tabs row on a phone
+     (`margin-left: auto` in app.css's own narrow/phone media query). #}
+  <details class="quick-add-popover" data-quick-add>
+    <summary class="btn btn-secondary" aria-label="Quick add item">+ Add</summary>
+    <form class="quick-add-form" hx-post="/ui/projects/{{ project.id }}/quick-add"
+          hx-target="#projects-body" hx-swap="outerHTML">
+      <input type="hidden" name="view" value="{{ view }}">
+      <input type="text" name="title" placeholder="New item title&hellip;" required maxlength="200"
+             aria-label="New item title" data-quick-add-title>
+      <select name="bucket_id" aria-label="Bucket">
+        {% for b in buckets %}
+        <option value="{{ b.id }}">{{ b.name }}</option>
+        {% endfor %}
+      </select>
+      <input type="date" name="due_date" aria-label="Due date">
+      <button type="submit" class="btn btn-secondary">Add</button>
+    </form>
+  </details>
+</div>
+
+{% if view in ("board", "list") %}
+{% include "partials/projects_filter_bar.html" %}
+{% endif %}
+
+{% if view == "list" %}
+{% include "partials/projects_table.html" %}
+{% elif view == "board" %}
+{% include "partials/projects_board.html" %}
+{% elif view == "gantt" %}
+{% include "partials/projects_gantt.html" %}
+{% else %}
+{% include "partials/projects_calendar.html" %}
+{% endif %}
+
+{# Linked panel moved BELOW the view on purpose (see the brief's "header
+   order" finding) -- a closed disclosure at the FOOT of the page, loaded
+   lazily same as ever (see partials/linked_panel.html's own comment), but
+   never again the thing standing between "open a board" and "see the
+   board". Still outside the view switch above, so it survives a tab click
+   or a board write untouched. #}
+<div class="project-linked-foot"
+     hx-get="/ui/links/project/{{ project.id }}" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
+{% endif %}
+
+</div>{# /#projects-body #}

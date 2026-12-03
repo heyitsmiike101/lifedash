@@ -1,0 +1,14 @@
+{# Tacked onto the end of every write response (see _lists_board_response
+   in ui.py). Swapped in-place ONLY when a tile with this id is already on
+   screen -- htmx quietly drops an OOB fragment that names no live target,
+   which is exactly what happens the rest of the time, board view open. #}
+{% set t = {"board": board, "open_count": open_count, "total_count": total_count} %}
+<a id="list-tile-{{ board.id }}" hx-swap-oob="true"
+   class="list-tile{% if board.color %} list-tile-{{ board.color }}{% endif %}"
+   href="/lists?board={{ board.id }}" data-list-tile="{{ board.id }}">
+  <span class="list-tile-name">{{ board.name }}</span>
+  <span class="list-tile-meta">
+    <span class="list-tile-kind">{{ 'Shopping' if board.kind == 'shopping' else 'To-do' }}</span>
+    <span class="list-tile-count">{{ open_count }}/{{ total_count }}</span>
+  </span>
+</a>

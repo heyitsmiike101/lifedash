@@ -1,0 +1,6 @@
+{# What a save sends back: the wall as it now is, and the editor with every row
+   carrying the id it now has. Both, in one response, because the editor stays
+   open after a save and a row that saved without learning its id would be
+   filed a second time by the next one. #}
+{% include "partials/bookmarks_body.html" %}
+{% include "partials/bookmarks_editor.html" %}

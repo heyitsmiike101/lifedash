@@ -1,0 +1,74 @@
+{# The cache badge (16D, promoted to a universal button in 17D). The owner, in their
+   own words: "it says 'using cached version'. It should update to 'click to
+   refresh' when it's ready. The cache and the click to refresh should say
+   when the cache is from." Then, after v1.42 shipped a version of that:
+   "the updated x works good but this should be clickable to refresh the
+   page. Also it doesn't clear when you manually refresh the page." Included
+   by section_weather.html's own header and storm_banner.html so the two
+   never drift on wording -- `weather.cache` (services/weather.py::
+   cache_badge_info) is built once per assessment from the `current_storms`
+   row, the same key `POST /ui/weather/refresh` re-fetches.
+
+   ALWAYS a <button>, in all three states, with the SAME hx-post/hx-target=
+   "this"/hx-swap="outerHTML" -- a plain <span> for the fresh state used to
+   read as dead text, which is exactly the "doesn't feel clickable" half of
+   the owner's ask. `hx-target="this"` means a click only ever repaints this one
+   element: not the page, not the banner around it. htmx's own default
+   `htmx-request` class (added to this element for the life of the request,
+   since it is both the trigger and the target) is what app.css swaps the
+   label for "refreshing…" on -- no bespoke JS needed for the in-flight
+   state.
+
+   The OTHER half of the owner's ask -- "it doesn't clear when you manually
+   refresh the page" -- is why an EXPIRED badge (that ISN'T also reporting a
+   just-failed attempt) also carries `hx-trigger="load delay:300ms, click"`:
+   `get_weather_assessment` -> `fetch_with_cache` (weather.py) answers a page
+   render from the STALE row on purpose (there is deliberately no
+   synchronous fetch in the render path -- that's the whole point of the
+   background-thread refresher) and kicks a background refetch that this
+   same request's own badge can't see land in time. A plain browser reload
+   used to repaint the identical stale badge forever, because the template
+   had nothing that could act on its own. `load` fires once, ~300ms after
+   this button lands in the DOM -- whether that's from a fresh page GET, the
+   storm banner's own 300s poll, or this very button's own outerHTML swap.
+
+   `refresh_failed` is ALWAYS `click`-only, even though the cache row it's
+   reporting on is (still) expired: this state only ever exists as THIS
+   ROUTE'S OWN REPLY to a click that just tried and lost, and htmx's `load`
+   trigger fires on ANY element newly landing in the DOM, an outerHTML swap
+   included -- not just a page GET. Giving a failure `load` too would retry
+   itself 300ms after every failed click, forever, for as long as the page
+   stayed open and NHC stayed down: a self-inflicted hammering the real
+   background refresher never does (it only retries once, on its own
+   ordinary TTL clock). A FRESH badge is `click`-only for the opposite
+   reason: there's nothing a `load` trigger could usefully do sooner. #}
+{% set cache = weather.cache %}
+{% if cache and cache.fetched_at %}
+{% set ago = cache.fetched_at | relative_time_iso %}
+{% set trigger = "load delay:300ms, click" if (cache.expired and not refresh_failed) else "click" %}
+{% if refresh_failed %}
+<button type="button" class="stale-badge weather-cache-badge" data-refresh-failed
+        hx-post="/ui/weather/refresh" hx-target="this" hx-swap="outerHTML" hx-trigger="{{ trigger }}"
+        title="Last fetched {{ cache.fetched_at | local_time }} &middot; click to fetch now"
+        aria-label="Refresh failed. Still showing data from {{ ago }}. Click to try again.">
+  <span class="weather-cache-label">refresh failed &middot; still showing {{ ago }} &middot; refresh</span>
+  <span class="weather-cache-progress">refreshing&hellip;</span>
+</button>
+{% elif cache.expired %}
+<button type="button" class="stale-badge weather-cache-badge"
+        hx-post="/ui/weather/refresh" hx-target="this" hx-swap="outerHTML" hx-trigger="{{ trigger }}"
+        title="Last fetched {{ cache.fetched_at | local_time }} &middot; click to fetch now"
+        aria-label="Data is from {{ ago }}. Click to refresh.">
+  <span class="weather-cache-label">data from {{ ago }} &middot; refresh</span>
+  <span class="weather-cache-progress">refreshing&hellip;</span>
+</button>
+{% else %}
+<button type="button" class="stale-badge weather-cache-badge"
+        hx-post="/ui/weather/refresh" hx-target="this" hx-swap="outerHTML" hx-trigger="{{ trigger }}"
+        title="Last fetched {{ cache.fetched_at | local_time }} &middot; click to fetch now"
+        aria-label="Updated {{ ago }}. Click to refresh.">
+  <span class="weather-cache-label">updated {{ ago }} &middot; refresh</span>
+  <span class="weather-cache-progress">refreshing&hellip;</span>
+</button>
+{% endif %}
+{% endif %}

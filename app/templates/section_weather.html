@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Weather · Life Dash{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>Weather</h1>
+  {% include "partials/weather_cache_badge.html" %}
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+
+{% include "partials/weather_body.html" %}
+{% endblock %}

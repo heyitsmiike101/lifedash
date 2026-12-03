@@ -1,0 +1,110 @@
+<p>
+  Your own wall of markdown captures, edited in a WYSIWYG box that never shows
+  you raw markdown source — what you type is what you see, formatted, the
+  moment you type it. Click <strong>Start a note</strong> to open a fresh one
+  straight away; everything else below — tags, templates, history, reminders,
+  attachments — is one of the toolbar's or the note's own tricks.
+</p>
+
+{# Slice 9G: the drawer opens onto a short summary first, not the whole of
+   this page's tricks at once -- Notes, Posts, Projects and Settings are the
+   four longest "Using it" tabs, and all four scrolled past what fit before a
+   reader saw anything else. The full prose stays right here, still the ONE
+   source guide.html includes too (wrap, don't fork) -- it just starts folded
+   in the drawer. `expanded` (passed only by guide_page, ui.py) opens it by
+   default there instead, since a dedicated guide page IS the place for the
+   whole thing at once. #}
+<details{% if expanded %} open{% endif %}>
+<summary>Everything on this page</summary>
+
+<h3>Start a note</h3>
+<p>
+  Click the <strong>Start a note</strong> line at the top of the wall. It
+  creates a real, empty note immediately and opens it in the editor — there's
+  no separate "compose" step to finish first. Close it without typing
+  anything and the empty row is quietly deleted; nothing is left behind.
+</p>
+
+<h3>The editor's tricks</h3>
+<ul>
+  <li><strong>Toolbar</strong> — bold, italic, strikethrough, headings,
+    bullet/numbered/to-do lists, quote, code block, inline code, link, image,
+    and attach-a-file, all apply to whatever text you've selected.</li>
+  <li><strong>Slash menu</strong> — type <kbd>/</kbd> at the start of a line
+    for the same list of block types as the toolbar, without leaving the
+    keyboard.</li>
+  <li><strong>Block handle</strong> — hover a line to get <kbd>⋮⋮</kbd> and
+    <kbd>+</kbd> in the left margin. Drag <kbd>⋮⋮</kbd> to reorder (a whole list
+    moves as one), or click it for Turn into, Duplicate, Move up/down and
+    Delete. <kbd>+</kbd> adds a line below and opens the slash menu.</li>
+  <li><strong>Select text</strong> — a small bar floats over a selection with
+    bold, italic, strikethrough, code, link and Turn into.</li>
+  <li><strong>As you type</strong> — <code>**bold**</code>, <code>*italic*</code>
+    or <code>_italic_</code>, <code>`code`</code> and <code>~~strike~~</code>
+    format themselves when you close the marker; <kbd>Ctrl</kbd>+<kbd>Z</kbd>
+    undoes it. See the shortcuts below for the rest.</li>
+  <li><strong>Tables</strong> — insert one from the slash menu or toolbar;
+    tab between cells the way you would in a spreadsheet.</li>
+  <li><strong>Links</strong> — select text and press the Link button, or
+    just paste a URL over selected text.</li>
+  <li><strong>Images</strong> — the Img button, or drag a picture straight
+    into the note; it uploads and drops in inline.</li>
+  <li><strong>Attachments</strong> — the paperclip button, or drop any file
+    (or a whole folder) anywhere on the note. <strong>Right-click</strong>
+    an attachment chip for a small menu: Preview opens it without leaving the
+    note (and lets you <strong>edit it in place</strong> if it's a text
+    file — saving writes a new copy, so the old one is never silently
+    overwritten), Download saves it.</li>
+  <li><strong>Tags</strong> — anything shaped like <code>#word</code> in the
+    text becomes a tag automatically; the tag field at the bottom of the
+    note adds more without writing them into the body. Click a tag anywhere
+    to filter the wall to it.</li>
+  <li><strong>#refs</strong> — typing <code>#47</code> (a note's own id
+    number) turns into a live link to that note, the same way a normal
+    <code>#tag</code> does — it's how you cross-reference one note from
+    inside another.</li>
+  <li><strong>Hidden tags</strong> — in Settings → This device, you can hide
+    notes carrying a given tag from the wall on that one device only (e.g.
+    the work laptop). The note isn't deleted or changed; it just doesn't
+    show up there. Opening the tag directly still shows its notes.</li>
+  <li><strong>Templates</strong> — open a note and click <strong>Save as
+    template</strong> to add it to the library; the <strong>Templates</strong>
+    button above the wall opens that library so you can start a new note
+    from one. Templates never appear on the wall itself.</li>
+  <li><strong>History</strong> — the circular-arrow button in a note's
+    header shows past versions of it, and lets you restore one.</li>
+  <li><strong>Archive vs. Trash</strong> — <strong>Archive</strong> is for a
+    note you don't look at often or need top of mind: it leaves the wall,
+    but it never expires and it always turns up in search, the command
+    palette and the "Link to…" picker. <strong>Trash</strong> (the ✕ button)
+    is for a note you're done with — it leaves search too, and is gone for
+    good after the retention window in Settings. Both are one click from a
+    note's own footer or a tile's own buttons, and both are reversible right
+    up until Trash's window runs out.</li>
+  <li><strong>Reminders</strong> — the "Remind me" button opens a small
+    popover to set a date and time; once one's set the button itself shows
+    when it'll fire. A push notification goes out (if you've set up ntfy in
+    Settings) when it does.</li>
+  <li><strong>Split view + browse mode</strong> — right-click a note tile on
+    the wall for "Open on left" / "Open on right" to view two notes side by
+    side, each autosaving independently. With only one side open, the other
+    half shows the live wall instead of staying dimmed — pick the second
+    note straight off the wall without closing the first.</li>
+  <li><strong>Search</strong> — the search box above the wall searches every
+    note's title and body, not just what's currently on screen.</li>
+  <li><strong>Sorts</strong> — Date (newest first) or <strong>My order</strong>,
+    which you set by dragging tiles (or, without a mouse, the up/down arrows
+    that appear in the sort control) — the wall then stays in exactly the
+    order you left it.</li>
+  <li><strong>Ctrl+K</strong> — inside a note, adds a link; anywhere else it
+    opens the command palette to jump to a section or search notes, posts and
+    bookmarks without touching the mouse.</li>
+  <li><strong>@claude mentions</strong> — write <code>@claude</code> anywhere
+    in a note to flag it for an agent's attention. This app doesn't do
+    anything with it itself; it's a convention an external agent (something
+    you run separately, e.g. Claude Code or an AI agent on your LAN) watches for.
+    The agent replies in an attributed blockquote and marks the mention
+    resolved by writing a checkmark right after it (<code>@claude ✓</code>) —
+    that's the entire "answered" state, nothing to click.</li>
+</ul>
+</details>

@@ -1,0 +1,16 @@
+{# The in-place reply for /ui/settings/menu/{slug}/move|rename|show. Both
+   blocks below carry hx-swap-oob="true" and match an id already on the page
+   (#menu-order on Settings itself, #nav-list on every page including this
+   one) -- htmx swaps each in place and there is nothing left over for a
+   primary target, which is why every control that posts to these three
+   routes uses hx-swap="none". No HX-Redirect, no 303: those are how last
+   round's version of this reloaded the whole page and lost your scroll
+   position, which is exactly the bug this reply exists to not have. #}
+{% import "partials/menu_row.html" as menurow %}
+{% import "partials/nav_list.html" as navlist %}
+<div class="menu-order" id="menu-order" hx-swap-oob="true">
+  {% for s in menu_sections %}
+  {{ menurow.render(s, loop.first, loop.last) }}
+  {% endfor %}
+</div>
+{{ navlist.render(nav_sections, badges, pinned_slug, oob=true) }}

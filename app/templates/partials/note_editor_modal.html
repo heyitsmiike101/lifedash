@@ -1,0 +1,279 @@
+{% import "partials/note_fields.html" as fields %}
+{# The note, opened over the wall rather than in it.
+
+   Same toolbar as the composer (one definition, in note_fields.html) over the
+   same WYSIWYG surface: opening a saved note has to look and behave like
+   writing a new one, and neither ever shows raw markdown.
+
+   No Save button and no Cancel button -- there is nothing to commit or discard
+   that autosave (notes.js) hasn't already written back to /ui/notes/{id}/edit.
+   "Done" therefore only closes; it is not a save, and it says Done rather than
+   Save so it can't imply that leaving without pressing it would lose anything.
+
+   It is not optional chrome. On a phone this panel is full-bleed -- there is no
+   backdrop left to tap and no Escape key to press -- so without it an opened
+   note is a room with no door. #}
+<div class="note-modal-backdrop" data-note-modal data-focus-trap>
+  {# The panel wears the colour too, and changes the instant one is picked --
+     choosing a colour you cannot see until you close the note is choosing
+     blind. notes.js repaints this class locally and writes to the server in the
+     background; see wireColorPicker. #}
+  {# data-note-updated is what this editor believes it opened. Every save
+     carries it back so the server can refuse a write that would land on top of
+     one made somewhere else, and the sync poller compares it to decide whether
+     this note has moved on under us. Kept current from the HX-Note-Updated
+     header on every successful save -- see notes.js. #}
+  <div class="note-modal-panel{% if note.color %} note-color-{{ note.color }}{% endif %}"
+       data-note-id="{{ note.id }}"
+       data-doc-base="/ui/notes/{{ note.id }}" data-doc-kind="note"
+       data-note-updated="{{ note.updated_at | isoformat_utc }}" data-note-panel>
+    {# ONE scroller, and only on a phone -- `display: contents` on any wider
+       screen, so the desktop panel lays out exactly as it did before this
+       existed. The note used to scroll inside a box that was itself inside
+       the scrolling panel, and two nested scrollers is why a long note "gets
+       stuck": the gesture goes to whichever one the finger started over and
+       the other one refuses to move.
+
+       The title row and its menu are INSIDE it, so they scroll away with the
+       writing and come back when you reach the top again -- rather than being
+       hidden and shown by a script, which is what made them pop up and down
+       under a thumb. The toolbar is in here too but sticks to the top: it is
+       the one you reach for mid-sentence. #}
+    <div class="note-modal-scroll" data-note-modal-scroll>
+      {# Slice 17A: the top bar is gone entirely (the owner's own request -- "if
+         you put this menu button on the title line, the top bar doesn't need
+         to exist anymore"). Everything that bar used to hold -- the note's
+         own number/copy-link, the colour swatches, History, the files zip --
+         moved into a "..." menu on the title row, generalised off the wall
+         header's own menu (section_notes.html / notes.js's wireMenu): same
+         `.notes-menu*` classes, same role="menu"/menuitem semantics, same
+         keyboard handling. Close is the only thing besides the title and the
+         menu button that still stands alone on this row -- "close only.
+         everything should autosave" (the owner's own words) is why nothing else
+         does. #}
+      <div class="note-modal-titlebar">
+        {# A project card's "done" box: done means sitting in the board's
+           Done column (Bucket.is_done), so ticking it just moves the card
+           there through the strip's own Bucket select (projects.js), and
+           unticking moves it back to where it came from (or the first
+           open column). Hidden on a board with no Done column. #}
+        {% if item and buckets %}
+        {% set done_bucket = buckets | selectattr('is_done') | first %}
+        {% set open_bucket = buckets | rejectattr('is_done') | first %}
+        {% if done_bucket and open_bucket %}
+        <label class="note-modal-done" title="Mark done (moves the card to {{ done_bucket.name }})">
+          <input type="checkbox" data-item-done
+                 data-done-bucket="{{ done_bucket.id }}" data-open-bucket="{{ open_bucket.id }}"
+                 aria-label="Done" {% if item.bucket and item.bucket.is_done %}checked{% endif %}>
+        </label>
+        {% endif %}
+        {% endif %}
+        <input class="note-modal-title" type="text" data-note-modal-title
+               value="{{ note.title or '' }}" placeholder="Title (optional)">
+        <div class="notes-menu note-modal-menu" data-note-modal-menu>
+          <button type="button" class="notes-menu-btn note-modal-menu-btn"
+                  data-note-modal-menu-btn id="note-modal-menu-btn-{{ note.id }}"
+                  aria-haspopup="menu" aria-expanded="false"
+                  aria-controls="note-modal-menu-list-{{ note.id }}"
+                  title="Note menu" aria-label="Note menu">&#8943;</button>
+          <div class="notes-menu-list note-modal-menu-list"
+               id="note-modal-menu-list-{{ note.id }}" role="menu"
+               aria-labelledby="note-modal-menu-btn-{{ note.id }}"
+               data-note-modal-menu-list hidden>
+            {# Not a menuitem -- read-only, and the first thing in the menu on
+               purpose (the owner: "put the note number and the last edited in
+               there as well"). Kept current from the save response's own
+               updated_at (see wirePanel's paintEdited/setStatus); "saving…"
+               replaces it the instant a save goes pending, since
+               data-save-state is the ONE contract the real-browser checks
+               (tools/webkit) depend on and this text is purely cosmetic on
+               top of it. #}
+            <div class="notes-menu-section note-modal-menu-header" role="presentation">
+              <span class="note-modal-status" data-note-modal-status
+                    >#{{ note.id }} &middot; edited {{ note.updated_at | relative_time }}</span>
+            </div>
+            {# Today's data-note-link behaviour (see note_tile.html's own copy
+               of this control), just relocated -- click still copies the
+               note's deep link and flashes "copied", handled by the shared
+               [data-note-link] listener elsewhere in this file. Reads "Copy
+               link" here rather than the bare "#N" the tile's own chip
+               shows: the number ALREADY has a line to itself just above
+               this one (the header line, non-interactive), so a second bare
+               "#47" right under it would read as a duplicate of that rather
+               than as a control. flash()'s own revert (notes.js) restores
+               whichever label a chip actually had, not a hardcoded "#N", so
+               this keeps saying "Copy link" after the "copied" flash. #}
+            <button type="button" class="note-id note-modal-id notes-menu-item"
+                    data-note-link="{{ note.id }}" role="menuitem" tabindex="-1"
+                    aria-label="Copy a link to note {{ note.id }}"
+                    title="Copy a link to note {{ note.id }}">Copy link</button>
+            {# The ring around this note, here and on its tile. "None" is its own
+               swatch rather than "click the selected one again": a picker whose only
+               way back is a gesture nobody mentions is a decision you can make once.
+               No yellow -- see NOTE_COLORS in services/notes.py. Picking one does
+               NOT close the menu (the owner's own request) -- see wireColorPicker,
+               unchanged, and notes.js's wireMenu, which only auto-closes on a
+               real role="menuitem" activation and these swatches deliberately
+               carry no such role. #}
+            <div class="notes-menu-section note-modal-menu-color" role="presentation">
+              <span class="note-colpicker-label" id="note-modal-color-label-{{ note.id }}">Colour</span>
+              <span class="note-color-pick" role="group"
+                    aria-labelledby="note-modal-color-label-{{ note.id }}" data-note-color-pick>
+                <button type="button" class="note-color-dot is-none{% if not note.color %} is-on{% endif %}"
+                        title="No colour" aria-label="No colour" data-note-color=""></button>
+                {% for c in note_colors %}
+                <button type="button" class="note-color-dot note-color-{{ c }}{% if note.color == c %} is-on{% endif %}"
+                        title="{{ c | capitalize }}" aria-label="{{ c | capitalize }}"
+                        data-note-color="{{ c }}"></button>
+                {% endfor %}
+              </span>
+            </div>
+            {# Quiet on purpose -- history is something you check, not something
+               you reach for as often as Close. Opens the overlay
+               notes.js builds on document.body (openHistoryViewer), modeled on
+               the file-viewer's own shell: see its comment there for the
+               z-index tier and the capture-phase Escape this shares with it. #}
+            <button type="button" class="notes-menu-item note-modal-history"
+                    role="menuitem" tabindex="-1"
+                    data-note-modal-history data-note-id="{{ note.id }}"
+                    title="See past versions of this note">Revisions</button>
+            {# Hidden until notes.js finds an a.note-attachment in the body --
+               a note with no files has nothing for this to zip, and showing
+               it anyway would be a control that always errors. #}
+            <button type="button" class="notes-menu-item note-modal-files-zip"
+                    role="menuitem" tabindex="-1"
+                    data-note-files-zip hidden
+                    title="Download all files as a zip">Download files</button>
+            {# Same [data-help-open]/hx-get the wall's own menu Help item uses,
+               so the drawer route and app.js's Shift+/ shortcut both keep
+               working unmodified; last in the menu, same order the owner asked
+               for on the wall's own "..." menu. #}
+            <button type="button" class="notes-menu-item" role="menuitem" tabindex="-1"
+                    data-help-open aria-label="Help for this note"
+                    hx-get="/ui/help/notes" hx-target="#help-drawer-root"
+                    hx-swap="innerHTML">Help</button>
+          </div>
+        </div>
+        {# "Close", not "Done": there is nothing to be done WITH -- autosave has
+           already written everything back, and "Done" reads like the button that
+           commits, which makes leaving by any other route feel lossy. Last on
+           the title row so it is the top-right control -- on desktop and tablet,
+           where it is the only Close there is. app.css hides this one at phone
+           widths (the same media gate that turns .note-toolbar-close ON,
+           flipped): the toolbar's own Close is the phone's only exit, and a
+           second one right above it was redundant. "close only. everything
+           should autosave" -- the owner's own words on what belongs outside the menu. #}
+        <button type="button" class="btn btn-secondary note-modal-close"
+                data-note-modal-close aria-label="Close this note">Close</button>
+      </div>
+
+      {{ fields.toolbar(hint=False) }}
+
+    {# The note's own rendered markdown IS the editing surface. The backslash
+       escape syntax in markdown.py exists so plain text serialized back out of
+       this DOM round-trips without turning into a heading or a list it never
+       meant to be. #}
+    {# Cards here too. They are the one element in this DOM the renderer builds
+       that markdown has no syntax for, which is why each one carries the URL it
+       came from and contenteditable="false": the caret cannot get inside it,
+       and notes_serialize.js writes it back out as the bare URL it was. The
+       round-trip test covers exactly that. #}
+      <div class="note-modal-body note-rich" contenteditable="true" data-note-modal-body
+           data-note-input spellcheck="true" tabindex="0"
+           >{{ note.body | note_markdown_cards }}</div>
+
+      {# A Kanban card's own strip -- see BRIEF_3B and partials/item_strip.html.
+         Never present for a plain note (note.kind == "note"). #}
+      {% if note.kind == 'item' and item %}
+      {% include "partials/item_strip.html" %}
+      {% endif %}
+
+      {# Loaded lazily -- see partials/linked_panel.html's own comment -- so
+         opening a note never waits on a link query. "note" always, even for
+         an item: ui.py::_link_panel_response re-normalises from Note.kind
+         itself, so this is just naming the row, not asserting its kind. #}
+      <div class="note-modal-linked" hx-get="/ui/links/note/{{ note.id }}" hx-trigger="load"
+           hx-target="this" hx-swap="outerHTML"></div>
+
+      <div class="note-modal-foot">
+        {{ fields.tag_field('tags', note.tags, available_tags) }}
+        {% set reminder_pending = note.remind_at and not note.remind_sent_at %}
+        {# Same family as Duplicate and Save as template -- a decision about the
+           note, not chrome -- so it wears the same .btn.btn-secondary shape
+           (height, radius, padding) rather than the pill-shaped chip this used
+           to be. "Remind me" when nothing is scheduled; the time itself once
+           one is, so the note says when it will nudge without making you open
+           the popover to find out -- that "lit up" set-state is now
+           .note-modal-remind.is-active in app.css rather than the shared
+           .chip.is-active rule. Either state opens wireReminder's popover
+           (notes.js): a datetime-local input plus Set/Clear, anchored at this
+           button the same way confirmRemoval's .attach-pop is anchored at the
+           chip it is about. #}
+        <button type="button" class="btn btn-secondary note-modal-remind{% if reminder_pending %} is-active{% endif %}"
+                data-note-remind data-note-id="{{ note.id }}"
+                data-remind-at="{{ note.remind_at | isoformat_utc if reminder_pending else '' }}"
+                title="{{ 'Change or clear this reminder' if reminder_pending else 'Remind me about this note' }}"
+                aria-label="Reminder">{%- if reminder_pending -%}
+          &#9200; {{ note.remind_at | isoformat_utc | local_time("%a %-d %b %-I:%M %p") }}
+          {%- else -%}
+          Remind me
+          {%- endif -%}</button>
+        {# Duplicate and Save as template make plain notes, so a project card doesn't get them. #}
+        {% if note.kind == 'note' %}
+        {# Quiet, and right beside Delete rather than up in the header with
+           Close/zip -- a copy is a decision about the note's
+           CONTENT, same family as Delete, not a chrome control. Styled
+           secondary rather than danger: unlike Delete it makes something
+           rather than removing it, so it earns none of that colour. #}
+        <button type="button" class="btn btn-secondary note-modal-dup"
+                data-note-modal-duplicate data-note-id="{{ note.id }}"
+                title="Duplicate this note" aria-label="Duplicate this note">Duplicate</button>
+        {# Same family as Duplicate -- a decision about the note's CONTENT, not
+           chrome -- so it sits right beside it. The label flips server-side
+           on note.is_template rather than being toggled client-side: this
+           partial is fetched fresh every time a note opens (see
+           ui_open_note_editor / section_page's `note` query param), so the
+           server always knows which state it's in and there is no stale
+           client copy of that fact to keep in sync. data-on carries the
+           value the click should POST -- "1" to save it, "0" to move it back
+           -- so notes.js does not have to re-derive it from the label text. #}
+        <button type="button" class="btn btn-secondary note-modal-template"
+                data-note-modal-template data-note-id="{{ note.id }}"
+                data-on="{{ '0' if note.is_template else '1' }}"
+                title="{{ 'Move this note back out of the templates library' if note.is_template else 'Save this note as a reusable template' }}"
+                aria-label="{{ 'Remove from templates' if note.is_template else 'Save as template' }}"
+                >{{ 'Remove from templates' if note.is_template else 'Save as template' }}</button>
+        {% endif %}
+        {# The owner's own "put this away" archive, same family as
+           Duplicate and Save as template -- a decision about the note, not
+           chrome. Separate from Delete just below: this one never expires
+           and never leaves search (see Note.shelved's own docstring in
+           models.py). Scoped to a plain note, same as the wall tile's own
+           archive action -- a project item lives on a board, not this wall. #}
+        {% if note.kind == 'note' %}
+        <button type="button" class="btn btn-secondary note-modal-archive"
+                data-note-modal-archive data-note-id="{{ note.id }}"
+                data-on="{{ '0' if note.shelved else '1' }}"
+                title="{{ 'Move this note back onto the wall' if note.shelved else 'Archive this note -- off the wall, but always in search' }}"
+                aria-label="{{ 'Remove from archive' if note.shelved else 'Archive' }}"
+                >{{ 'Remove from archive' if note.shelved else 'Archive' }}</button>
+        {% endif %}
+        {# Bottom right, and nowhere near Close. It used to sit beside it in the
+           header, which put the one control you cannot take back next to the one
+           you reach for without looking. Down here it is the last thing on the
+           panel and shares a corner with nothing. #}
+        <button type="button" class="btn btn-danger note-modal-del"
+                data-note-modal-delete data-note-id="{{ note.id }}"
+                title="Delete this note" aria-label="Delete this note">Delete</button>
+      </div>
+    </div>
+    {# No accept filter: anything can be attached to a note, and the
+       server decides what renders inline vs as a download chip. #}
+    <input type="file" multiple data-note-file hidden>
+  </div>
+  {# Slice 12G added a second, screen-fixed Close on this backdrop for when
+     the header scrolled off the top of a long note; slice 16A (BRIEF item 3)
+     removed it again at the owner's own request -- the toolbar's own Close (phone)
+     and a click outside the panel (desktop) are enough ways out. See
+     app.js/app.css/notes.js history for what used to live here. #}
+</div>

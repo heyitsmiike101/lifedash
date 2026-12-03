@@ -1,0 +1,273 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }}{% if archived_view %} · Trash{% endif %} · Life Dash{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>{{ section.display_title }}{% if archived_view %} · Trash{% endif %}</h1>
+  <form class="section-search" method="get" action="/{{ section.slug }}">
+    <input type="search" name="q" value="{{ query or '' }}"
+           placeholder="Search every post…" aria-label="Search posts">
+    {% if active_tag %}<input type="hidden" name="tag" value="{{ active_tag }}">{% endif %}
+    {% if active_author %}<input type="hidden" name="author" value="{{ active_author }}">{% endif %}
+    {% if archived_view %}<input type="hidden" name="archived" value="1">{% endif %}
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if query or active_tag or active_author %}
+    <a class="btn btn-secondary" href="/{{ section.slug }}{% if archived_view %}?archived=1{% endif %}">Clear</a>
+    {% endif %}
+  </form>
+  {% if archived_view %}
+  <a class="btn btn-secondary page-header-secondary" href="/{{ section.slug }}">&larr; Back to the feed</a>
+  {% else %}
+  <a class="btn btn-secondary page-header-secondary" href="/{{ section.slug }}?archived=1">
+    Trash{% if archived_count %} ({{ archived_count }}){% endif %}
+  </a>
+  {% endif %}
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+
+{# The Mentions/Unread toggles used to live in a `.post-toggle-row` here,
+   outside #posts-wall -- moved into posts_body.html's own toolbar (slice
+   6B), inside the element every write and pulse refresh actually redraws,
+   folded into the single toolbar's own "Filter ▾" disclosure alongside tags
+   and authors instead of a chip row of their own. #}
+{% if not archived_view %}
+{% include "partials/post_composer.html" %}
+{% endif %}
+
+{# pulse.js's own host element -- data attributes only, nothing rendered.
+   Kept OUTSIDE #posts-wall on purpose (see posts_body.html's own comment):
+   the wall is replaced wholesale on every write and on every poll-triggered
+   refresh, and an element telling the poller how to poll cannot itself be
+   the thing that keeps disappearing. #}
+<div data-pulse-url="/ui/posts/pulse" data-pulse-target="#posts-wall"
+     data-pulse-refresh="/ui/posts/wall?tag={{ active_tag | urlencode }}&q={{ query | urlencode }}&author={{ active_author | urlencode }}&archived={{ '1' if archived_view else '' }}&mentions={{ '1' if mentions_view else '' }}&unread={{ '1' if unread_view else '' }}"
+     data-pulse-interval="10000" data-pulse-badge="sidebar-badge-posts" hidden></div>
+
+{% include "partials/posts_body.html" %}
+{% endblock %}
+
+{% block page_scripts %}
+  {# Slice 6D: the composer, the reply box and edit-in-place are all the
+     note's own WYSIWYG now, so this page loads the editor set -- same order
+     as section_notes.html, for the same reason (notes.js reads
+     window.lifedashSerialize and window.lifedashPasteMarkdown at load).
+     Deliberately NOT notes_sync.js or collab.js: a post has no autosave to
+     poll for and no live co-editing (see notes.js's own comment on why
+     wirePanel's machinery is simply never reached for a post). #}
+  <script src="/static/uploads.js?v={{ static_version }}"></script>
+  <script src="/static/notes_serialize.js?v={{ static_version }}"></script>
+  <script src="/static/paste_markdown.js?v={{ static_version }}"></script>
+  <script src="/static/fileview.js?v={{ static_version }}"></script>
+  <script src="/static/notes.js?v={{ static_version }}"></script>
+  <script src="/static/highlight.js?v={{ static_version }}"></script>
+  <script src="/static/pulse.js?v={{ static_version }}"></script>
+  <script>
+  // Everything this page needs beyond notes.js's own wirePostRich (loaded
+  // above): the composer's expand/collapse bar and its reset-on-post, a
+  // stripped copy of notes.js's own tag-row wiring (independent of what the
+  // body editor is, so it never needed to change in slice 6D), the Reply/
+  // Edit toggles every card shares, and the reply-delete confirm arm.
+  // Small enough to live inline rather than earn its own /static file.
+  (function () {
+    "use strict";
+
+    // ------------------------------------------------------------- tag field
+    // A stripped copy of notes.js's own tag-row wiring (same markup, same
+    // classes -- see partials/note_fields.html::tag_field) -- everything
+    // except the inline-body-tag sync notes' own editor needs, since a plain
+    // textarea here has no equivalent event to listen for.
+    function wireTagRow(box) {
+      if (box.dataset.tagWired === "1") return;
+      box.dataset.tagWired = "1";
+      var hidden = box.querySelector("input[type=hidden]");
+      var entry = box.querySelector(".tag-input-entry");
+      var chips = box.querySelector("[data-tag-chips]");
+      if (!hidden || !entry || !chips) return;
+
+      function values() {
+        return hidden.value.split(/[\s,]+/).map(function (t) {
+          return t.trim().replace(/^#+/, "").toLowerCase()
+            .replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
+        }).filter(Boolean);
+      }
+      function render() {
+        chips.textContent = "";
+        values().forEach(function (tag) {
+          var chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "tag-chip is-active";
+          chip.title = "Remove #" + tag;
+          chip.innerHTML = '<span class="tag-chip-text">#' + tag + '</span><span class="tag-chip-x">&times;</span>';
+          chip.addEventListener("click", function () {
+            write(values().filter(function (t) { return t !== tag; }));
+          });
+          chips.appendChild(chip);
+        });
+      }
+      function write(list) {
+        var seen = [];
+        list.forEach(function (t) { if (t && seen.indexOf(t) === -1) seen.push(t); });
+        hidden.value = seen.join(" ");
+        render();
+      }
+      function commit() {
+        var tag = entry.value.trim();
+        if (tag) write(values().concat([tag]));
+        entry.value = "";
+      }
+      entry.addEventListener("keydown", function (e) {
+        if ([",", " ", "Enter", "Tab"].indexOf(e.key) !== -1) {
+          if (e.key === "Tab" && !entry.value.trim()) return;
+          e.preventDefault();
+          commit();
+        }
+      });
+      entry.addEventListener("blur", commit);
+      var form = box.closest("form");
+      if (form) form.addEventListener("submit", commit);
+      render();
+    }
+    document.querySelectorAll("#post-composer [data-tag-input]").forEach(wireTagRow);
+
+    // ------------------------------------------------------ rich editors
+    // Slice 6D: the composer's Write/Preview tabs and the hand-rolled
+    // drop/paste-to-textarea wiring that used to live right here are gone --
+    // notes.js's makeEditor already does all of it (toolbar commands, drop,
+    // paste, @mention decoration, attach) for the SAME contenteditable shape
+    // a note uses, so this page loads notes.js (see the script tags below and
+    // tests/test_phase50_speed.py's own _NEEDS entry for this page) and calls
+    // its one exported entry point instead of reimplementing any of that a
+    // second time. Every `[data-post-rich]` already in the initial HTML (the
+    // composer, plus any edit/reply box already in the DOM but hidden) is
+    // wired on load; wireAll() below repeats the call after every htmx swap,
+    // since a fresh #posts-wall or card carries fresh unwired boxes of its
+    // own.
+    function wireAll(scope) {
+      if (window.lifedashNotes) window.lifedashNotes.wirePostRich(scope);
+    }
+    wireAll(document);
+    document.body.addEventListener("htmx:afterSettle", function (e) {
+      wireAll(e.target);
+    });
+
+    var composer = document.getElementById("post-composer");
+    if (composer) {
+      // Reset the composer -- title, tags, and the rich body -- whenever the
+      // wall swap that follows a successful post lands. htmx's target is
+      // #posts-wall, never this form, so nothing else would ever tell the
+      // composer its own post went out; the composer itself is left alone by
+      // that swap (it lives outside #posts-wall -- see this partial's own
+      // comment on why), so clearing it back out is this handler's job.
+      document.body.addEventListener("htmx:afterRequest", function (e) {
+        if (!(e.target && e.target.closest && e.target.closest("[data-post-composer-form]"))) return;
+        if (!e.detail.successful) return;
+        var form = e.target;
+        var title = form.querySelector(".post-composer-title");
+        if (title) title.value = "";
+        var rich = form.querySelector("[data-post-rich]");
+        var bodyEl = rich && rich.querySelector("[data-post-rich-input]");
+        var hidden = rich && rich.querySelector("[data-post-rich-hidden]");
+        if (bodyEl) { bodyEl.innerHTML = ""; bodyEl.classList.add("is-empty"); }
+        if (hidden) hidden.value = "";
+        var ed = rich && rich.__lifedashPostEditor;
+        if (ed) ed.changed();
+        var tagHidden = form.querySelector('[data-tag-input] input[type=hidden]');
+        var chips = form.querySelector('[data-tag-chips]');
+        if (tagHidden) tagHidden.value = "";
+        if (chips) chips.textContent = "";
+      });
+    }
+
+    // ------------------------------------------------------ reply toggles
+    // Delegated on the body: every card swap replaces the DOM these buttons
+    // live in, so a listener bound once here outlives every one of them.
+    document.body.addEventListener("click", function (e) {
+      var toggle = e.target.closest("[data-post-reply-toggle]");
+      if (!toggle) return;
+      var id = toggle.dataset.postReplyToggle;
+      var box = document.querySelector('[data-post-reply-box="' + id + '"]');
+      if (!box) return;
+      box.hidden = !box.hidden;
+      if (!box.hidden) {
+        // Idempotent (wirePostRich checks data-post-rich-wired itself) --
+        // called again here so a box that somehow reached the page without
+        // ever getting wired (see HOUSE_RULES's "a reply loses its
+        // formatting") gets one more chance right at the point someone is
+        // about to type into it, instead of only at load/afterSettle time.
+        wireAll(box);
+        var richInput = box.querySelector("[data-post-rich-input]");
+        if (richInput) richInput.focus();
+      }
+    });
+    // A reply that posted successfully closes its own box -- the new reply
+    // is already visible in the card that just swapped in, so a box left
+    // open under it would be asking to write the same thing twice.
+    document.body.addEventListener("htmx:afterRequest", function (e) {
+      var form = e.target.closest("[data-post-reply-form]");
+      if (form && e.detail.successful) form.reset();
+    });
+
+    // ------------------------------------------------------ edit toggle
+    // Same delegated shape as the Reply toggle above, for the "Edit" button
+    // the owner's own posts and replies get (post_card.html) -- a card swap
+    // replaces this box's DOM too, so nothing here needs re-wiring after one.
+    //
+    // The box's editor starts empty (rich_body never gets the stored
+    // markdown baked in -- see note_fields.html's own comment on why) --
+    // this is what actually fills it, on the FIRST open only, via the same
+    // /ui/render every other markdown round trip in this app goes through.
+    // ed.changed() (notes.js) re-scans the freshly-inserted DOM: markEmpty,
+    // code-block decoration, and -- the part that matters here -- writing
+    // the hidden field htmx submits, so Save works even if nothing is typed.
+    document.body.addEventListener("click", function (e) {
+      var toggle = e.target.closest("[data-post-edit-toggle]");
+      if (!toggle) return;
+      var id = toggle.dataset.postEditToggle;
+      var box = document.querySelector('[data-post-edit-box="' + id + '"]');
+      if (!box) return;
+      box.hidden = !box.hidden;
+      if (box.hidden) return;
+      wireAll(box);   // same defensive re-wire as the Reply toggle above
+      var rich = box.querySelector("[data-post-rich]");
+      var richInput = rich && rich.querySelector("[data-post-rich-input]");
+      var raw = box.querySelector("[data-post-raw-body]");
+      if (rich && richInput && raw && !rich.dataset.postRichRendered) {
+        rich.dataset.postRichRendered = "1";
+        var params = new URLSearchParams();
+        params.set("markdown", raw.value);
+        fetch("/ui/render", {
+          method: "POST", body: params,
+          headers: { "HX-Request": "true", "Content-Type": "application/x-www-form-urlencoded" },
+        }).then(function (r) { return r.text(); }).then(function (html) {
+          richInput.innerHTML = html;
+          var ed = rich.__lifedashPostEditor;
+          if (ed) ed.changed();
+          richInput.focus();
+        }).catch(function () {});
+      } else if (richInput) {
+        richInput.focus();
+      }
+    });
+
+    // ------------------------------------------------- reply delete confirm
+    // Arm-then-confirm, the same shape app.js's own API-key Revoke and NAS
+    // Remove use -- a hard delete with no undo must not fire on one click.
+    document.body.addEventListener("click", function (e) {
+      if (e.target.closest("[data-post-del-go]")) return;
+      var del = e.target.closest("[data-post-del]");
+      if (del) {
+        del.hidden = true;
+        var go = document.querySelector('[data-post-del-go="' + del.dataset.postDel + '"]');
+        if (go) go.hidden = false;
+        return;
+      }
+      document.querySelectorAll("[data-post-del-go]:not([hidden])").forEach(function (go) {
+        go.hidden = true;
+        var back = document.querySelector('[data-post-del="' + go.dataset.postDelGo + '"]');
+        if (back) back.hidden = false;
+      });
+    });
+  })();
+  </script>
+{% endblock %}

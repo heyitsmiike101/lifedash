@@ -1,0 +1,556 @@
+{% extends "base.html" %}
+{% import "partials/note_fields.html" as fields %}
+{% import "partials/menu_row.html" as menurow %}
+{% block title %}Settings · Life Dash{% endblock %}
+
+{# One definition of what a fileshare login is made of, used by the row that
+   edits an existing one and by the row that adds the next one -- so the two can
+   never drift into asking for different things. `h` is None for a new entry.
+
+   The order is the order you find out the answers in: name it, say where it
+   is, prove you can get in, and only THEN pick what to mount. The share used
+   to sit above the username, which asked you to remember a name the host is
+   perfectly willing to tell you. #}
+{% macro nas_fields(h) %}
+  <div class="form-row">
+    <label>Name
+      <input type="text" name="name" value="{{ h.name if h else '' }}"
+             placeholder="nas1" autocomplete="off">
+      <span class="field-hint">What to call it in the picker. Blank uses the hostname.</span>
+    </label>
+    <label>Host or IP
+      <input type="text" name="host" value="{{ h.host if h else '' }}"
+             placeholder="nas.example.lan or 192.0.2.10" autocomplete="off">
+    </label>
+  </div>
+
+  <div class="form-row">
+    <label>Username
+      <input type="text" name="username" value="{{ h.username if h else '' }}" autocomplete="off">
+    </label>
+    {# No `value`, ever -- not even a placeholder of the right length, which
+       leaks the length. Blank means "keep the saved one"; the checkbox below
+       is the only way to remove it. #}
+    <label>Password
+      <input type="password" name="password" value="" autocomplete="new-password"
+             placeholder="{{ 'saved — leave blank to keep' if h and h.password_set else 'not set' }}">
+    </label>
+  </div>
+
+  {% if h and h.password_set %}
+  <label class="device-check">
+    <input type="checkbox" name="clear_password" value="1"> Remove the saved password
+  </label>
+  {% endif %}
+
+  {# Test comes BEFORE the share on purpose: it is what fills the list of
+     shares in, so it reads as the step that unlocks the next one rather than
+     as a check you run at the end. #}
+  <div class="form-actions form-actions-probe">
+    <button type="button" class="btn btn-secondary"
+            hx-post="/ui/settings/nas/test" hx-include="closest form"
+            hx-target="#nas-probe-{{ h.id if h else 'new' }}" hx-swap="outerHTML">
+      Test connection
+    </button>
+    <span class="field-hint">Needed to list the shares this login can see.</span>
+  </div>
+
+  {% with entry_id = h.id if h else '', share = h.share if h else '',
+          shares = none, probe_ran = false %}
+    {% include "partials/nas_probe.html" %}
+  {% endwith %}
+
+  <div class="form-row">
+    <label>Folder within the share <span class="field-optional">optional</span>
+      <input type="text" name="root" value="{{ h.root if h else '' }}"
+             placeholder="(the whole share)" autocomplete="off">
+      <span class="field-hint">Everything Files can reach here lives under it.</span>
+    </label>
+    <label>Open Files in <span class="field-optional">optional</span>
+      <input type="text" name="default_path" value="{{ h.default_path if h else '' }}"
+             placeholder="(the top of the share)" autocomplete="off">
+    </label>
+  </div>
+
+  <div class="form-actions">
+    <button type="button" class="btn btn-primary"
+            hx-post="/ui/settings/nas" hx-include="closest form">Save</button>
+    <button type="button" class="btn btn-secondary" data-nas-cancel>Cancel</button>
+  </div>
+{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+  <h1>{{ section.display_title }}</h1>
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+
+{% if location_error %}
+<div class="settings-error">{{ location_error }}</div>
+{% endif %}
+
+{# Two tabs, client-side only (app.js) -- nothing here needs a round trip to
+   know which one you were just looking at. Global is everything that is a
+   fact about the app itself (and therefore the same on every device that
+   opens it); This device is the handful of things that are deliberately
+   NOT that -- see the per-panel comments below for which list each one is
+   in and why. Segmented-control styling on a narrow screen is app.css's job
+   (.settings-tabs), not a second markup path. #}
+<div class="settings-tabs" role="tablist" id="settings-tabs">
+  <button type="button" class="settings-tab" role="tab" data-tab-btn="global"
+          aria-controls="settings-tab-global">Global</button>
+  <button type="button" class="settings-tab" role="tab" data-tab-btn="device"
+          aria-controls="settings-tab-device">This device</button>
+</div>
+
+<div class="settings-tabpanel" data-tab-panel="global" id="settings-tab-global">
+
+{# Desktop-only jump rail (app.css hides it below 1000px; the phone layout
+   turns each panel into its own accordion instead -- see app.js's
+   settings-jump-nav IIFE for both halves of this). One link per panel below,
+   in reading order, so tabbing through the rail lands you on the sections in
+   the order they actually appear. The "current" highlight is a runtime-only
+   class an IntersectionObserver adds; nothing here marks one as current on
+   first render, since scroll position isn't known until the browser has
+   laid the page out. #}
+<div class="settings-layout">
+  <nav class="settings-rail" aria-label="Jump to a settings section" data-settings-rail>
+    <a class="settings-rail-link" href="#location" data-rail-for="location">Location</a>
+    {# "Menu" here, not "Menu options" -- test_phase18's own title test pins
+       every panel NAME to exactly one occurrence on the whole page (once a
+       real bug: a panel pasted into <title> as well as its own heading), and
+       that check reads raw HTML, attributes included -- an aria-label
+       repeating the full name would trip the very same guard it was trying
+       to accommodate. "Menu" reads fine on its own in a short list of
+       sibling section names. #}
+    <a class="settings-rail-link" href="#menu" data-rail-for="menu">Menu</a>
+    <a class="settings-rail-link" href="#trash" data-rail-for="trash">Trash</a>
+    <a class="settings-rail-link" href="#uploads" data-rail-for="uploads">Uploads</a>
+    <a class="settings-rail-link" href="#export" data-rail-for="export">Download everything</a>
+    <a class="settings-rail-link" href="#fileshare" data-rail-for="fileshare">Fileshare login</a>
+    {# API keys was its own rail stop and its own table until slice 14D --
+       see the section itself for why: a key is bound to exactly one actor,
+       so two tables describing that one relationship from opposite ends was
+       the redundancy the owner was pointing at, not two features. #}
+    <a class="settings-rail-link" href="#agents-panel" data-rail-for="agents-panel">People &amp; agents</a>
+    <a class="settings-rail-link" href="#docs" data-rail-for="docs">Docs</a>
+  </nav>
+
+  <div class="settings-columns" data-settings-columns>
+
+<section class="settings-panel" id="location" data-collapsible>
+  <h2>Location</h2>
+  <p class="settings-hint">
+    Drives the hurricane closest-approach math and the local forecast. Save
+    whichever box you have -- the ZIP fills in the coordinates and the place
+    name below it; the coordinates fill in the place name and, when the spot
+    you enter has one on record, the ZIP too. When it doesn't, the ZIP is left
+    blank rather than shown stale.
+  </p>
+
+  {# hx-post, not method="post" -- see the note on the wrap feedback routes:
+     a real form submission from this plain-HTTP page makes the browser
+     interrupt with "the information you're about to submit is not secure".
+     The server answers htmx with HX-Redirect, so the page still does a full
+     reload afterwards exactly as it did before. #}
+  <form hx-post="/ui/settings/location" class="settings-form" id="location-zip-form">
+    <div class="form-row">
+      <label>ZIP
+        <input type="text" name="zip" id="location-zip-input" value="{{ location.zip }}">
+      </label>
+      {# Read-only, deliberately not an input: the place name is DERIVED from
+         the ZIP, never typed. app.js clears this the moment the ZIP box above
+         changes, so it can never show a name that belongs to a different ZIP
+         than the one sitting above it. #}
+      <div class="location-label" id="location-label">
+        <span class="field-hint-label">Place</span>
+        {# home_label_unset (sidebar ctx, since 6G) also covers the seeded
+           placeholder sentence -- without this check that placeholder
+           printed here as though it were a real, saved place name, which is
+           exactly the misreading the weather hero and homepage card were
+           already fixed not to make (see _sidebar_context's own comment on
+           the flag). Same dim hint text as those two, not a third wording of
+           the same fact. #}
+        {% if location.label and not home_label_unset %}
+        <span class="location-label-value" id="location-label-value">{{ location.label }}</span>
+        {% else %}
+        <span class="location-label-value location-label-empty" id="location-label-value">Not set — enter a ZIP or coordinates above</span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="form-row settings-radius-row">
+      <label>Search radius (mi)
+        <input type="number" name="default_radius_mi" value="{{ location.default_radius_mi }}">
+      </label>
+    </div>
+    <p class="settings-hint">
+      How far out, in miles, an agent should search by default when it creates
+      something radius-based over the API. It's a default an agent can read --
+      nothing on this dashboard itself filters by it.
+    </p>
+
+    <div class="form-actions">
+      <button type="button" class="btn btn-primary"
+              hx-post="/ui/settings/location" hx-include="closest form"
+              hx-vals='{"action": "geocode_and_save"}'>Save ZIP</button>
+    </div>
+  </form>
+
+  <div class="settings-or-divider"><span>OR</span></div>
+
+  <form hx-post="/ui/settings/location/latlon" class="settings-form">
+    <div class="form-row">
+      <label>Latitude<input type="text" name="lat" value="{{ location.lat }}"></label>
+      <label>Longitude<input type="text" name="lon" value="{{ location.lon }}"></label>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-secondary"
+              hx-post="/ui/settings/location/latlon" hx-include="closest form">
+        Save latitude/longitude</button>
+    </div>
+  </form>
+
+  <h3 class="settings-subhead">Hurricane basins</h3>
+  <p class="settings-hint">
+    Home's own coast always shows. Check either of these to ALSO watch a coast
+    you don't live on &mdash; storm distances still measure from home, so a
+    system on the coast you checked reads honestly far.
+  </p>
+  {# hx-post, not method="post" -- same reason as the location form above. #}
+  <form hx-post="/ui/settings/weather-basins" class="settings-form">
+    <div class="form-row">
+      <label class="checkbox-label">
+        <input type="checkbox" name="atl" value="1" {% if weather_basins.atl %}checked{% endif %}>
+        East coast hurricanes (Atlantic)
+      </label>
+      <label class="checkbox-label">
+        <input type="checkbox" name="west_coast" value="1" {% if weather_basins.epac %}checked{% endif %}>
+        West coast hurricanes (Pacific)
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save</button>
+    </div>
+  </form>
+</section>
+
+<section class="settings-panel" id="menu" data-collapsible>
+  <h2>Menu options</h2>
+  <p class="settings-hint">
+    The order these appear in, their names, and whether they show at all
+    &mdash; all three apply to every device. Turning Weather off here means
+    off for good, not just off on this browser; "This device" below is only
+    for what's left, this device's own name and which note tags it hides.
+    Sections not on the phone bar sit behind a More tab.
+  </p>
+  {# Drag to reorder, arrows as the fallback. HTML5 drag-and-drop does not fire
+     on touch at all, and a drag handle is invisible to a keyboard -- so the
+     arrows stay rather than being replaced, and both paths post the same
+     order. Name, Show and order are all GLOBAL now -- see Section.hidden's
+     own note on the reversal this was from. Every control below posts with
+     hx-swap="none": the reply is two out-of-band swaps (this list and the
+     sidebar), not a redirect, so a rename or a toggle no longer reloads the
+     page and throws you back to the top of it. The row markup itself lives
+     in partials/menu_row.html, shared with that OOB reply so the two render
+     identically. #}
+  <div class="menu-order" id="menu-order">
+    {% for s in menu_sections %}
+    {{ menurow.render(s, loop.first, loop.last) }}
+    {% endfor %}
+  </div>
+</section>
+
+{% if nas_error %}<div class="settings-error">{{ nas_error }}</div>{% endif %}
+
+<section class="settings-panel" id="trash" data-collapsible>
+  <h2>Trash</h2>
+  <p class="settings-hint">
+    How long a deleted note, a file removed from a note, or a file deleted on
+    the NAS is kept in the trash before it goes for good. Anything in the
+    trash can be restored until then.
+  </p>
+  <form class="settings-form" hx-post="/ui/settings/archive">
+    <div class="form-row">
+      <label>Keep deleted things for
+        <input type="number" name="archive_days" min="1" max="3650"
+               value="{{ archive_days }}"> days
+      </label>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-primary"
+              hx-post="/ui/settings/archive" hx-include="closest form">Save</button>
+    </div>
+  </form>
+</section>
+
+{# Read-only -- the numbers themselves live next to the code that actually
+   enforces them (app/services/notes.py), and are passed through so this line
+   can't drift out of step with them the way hardcoded prose would. #}
+<section class="settings-panel" id="uploads" data-collapsible>
+  <h2>Uploads</h2>
+  <p class="settings-hint">
+    Attachments up to {{ max_attachment_gb }}GB &mdash; effectively no limit.
+    Inline photos (they render right in the note) up to {{ max_image_mb }}MB.
+  </p>
+</section>
+
+{# Import itself lives on the Bookmarks page (Edit -> Import), where the data
+   is -- this panel is just the one setting the import flow and the wall both
+   depend on: whether the hourly tick is allowed to go fetch a favicon. #}
+<section class="settings-panel" id="bookmarks-panel" data-collapsible>
+  <h2>Bookmarks</h2>
+  <label class="checkbox-label">
+    <input type="checkbox" name="on" value="1"
+           {% if bookmark_icons_enabled %}checked{% endif %}
+           hx-post="/ui/settings/bookmarks/icons" hx-trigger="change" hx-swap="none">
+    Fetch favicons
+  </label>
+  <p class="settings-hint">
+    Once an hour, up to twenty bookmarks with no cached icon get one fetched
+    (their own <code>/favicon.ico</code>, then <code>/favicon.png</code>, then
+    whatever their page's own <code>&lt;head&gt;</code> names) -- through the
+    same guard link previews use, so a bookmark pointed at something on this
+    LAN never gets fetched. Turn this off and every tile just shows its
+    monogram. Bring in a browser's own bookmarks file from
+    <a href="/bookmarks">the Bookmarks page</a>'s Edit &rarr; Import.
+  </p>
+</section>
+
+{# A plain <a href> for a GET download needs no form and no htmx. Copy here is
+   deliberately plain-words: what's inside, in terms of what you already see
+   on the wall, and what you get, in terms of what shows up in your Downloads
+   folder -- not the format it's written in or the route that serves it.
+   `/ui/notes/export` still works (see ui.py -- the same handler now answers
+   at `/ui/export` too) so an old bookmark or script pointed at it keeps
+   working unchanged. #}
+<section class="settings-panel" id="export" data-collapsible>
+  <h2>Download everything</h2>
+  <p class="settings-hint">
+    Every note you've written &mdash; including what's sitting in the trash
+    and your saved templates &mdash; plus every post's own thread, every
+    project board and its cards, your agents, and your keys (never the keys
+    themselves, only their names and the first few characters) comes down as
+    one zip file you can open and keep. Inside, each note, post and card is
+    its own plain text file, sorted into folders so your notes, trash,
+    templates, posts and projects stay apart from each other. Photos and
+    other attachments aren't included in it; the regular server backup
+    already covers those.
+  </p>
+  <p><a class="btn btn-secondary" href="/ui/notes/export">Download everything</a></p>
+</section>
+
+{# One entry per NAS, one share each. It used to be one host with a list of
+   shares, which is the same thing only as long as you own one box. #}
+<section class="settings-panel" id="fileshare" data-collapsible>
+  <h2>Fileshare login</h2>
+  <p class="settings-hint">
+    What the <a href="/files">Files</a> page browses. One entry per share; add
+    as many as you like and Files gets a picker. SMB2/3, and the password is
+    encrypted before it is stored.
+    {% if not nas.secrets_available %}
+    <strong>No encryption key is available, so a password can't be saved right
+    now &mdash; check the container logs.</strong>
+    {% endif %}
+  </p>
+
+  {% for h in nas.hosts %}
+  <div class="nas-row">
+    <div class="nas-row-what">
+      <strong>{{ h.name }}</strong>
+      <span class="nas-row-where">\\{{ h.host }}\{{ h.share }}{% if h.root %}\{{ h.root }}{% endif %}</span>
+      {% if not h.password_set %}<span class="nas-row-flag">no password saved</span>{% endif %}
+      {% if loop.first and nas.hosts | length > 1 %}<span class="nas-row-flag">opens first</span>{% endif %}
+    </div>
+    <div class="nas-row-do">
+      <button type="button" class="btn btn-secondary" data-nas-edit="{{ h.id }}">Edit</button>
+      {# Two clicks on ONE button, in line with the others: the first arms it,
+         the second does it. Not a panel that opens underneath -- that is what
+         this was, and the panel never actually hid, so the control that throws
+         away a saved login and its password was exposed on every row. And not
+         a confirm() dialog, which is the browser's rather than ours. #}
+      <button type="button" class="btn btn-secondary" data-nas-del="{{ h.id }}">Remove</button>
+      {# No `title`: a tooltip becomes the accessible NAME of a button that has
+         perfectly good text of its own, so a screen reader would announce the
+         explanation and never the word "Remove". #}
+      <button type="button" class="btn btn-secondary nas-del-go" data-nas-del-go="{{ h.id }}"
+              hx-post="/ui/settings/nas/delete"
+              hx-vals='{"entry_id": "{{ h.id }}"}' hidden>Remove {{ h.name }} &mdash; sure?</button>
+    </div>
+
+    {# hx-post, never method="post": a real form submission from this
+       plain-HTTP page makes the browser interrupt with a security warning
+       first. #}
+    <form class="settings-form nas-form" data-nas-form="{{ h.id }}" hidden>
+      <input type="hidden" name="entry_id" value="{{ h.id }}">
+      {{ nas_fields(h) }}
+    </form>
+  </div>
+  {% endfor %}
+
+  <div class="nas-row nas-row-new">
+    <button type="button" class="btn btn-primary" data-nas-add>Add a fileshare</button>
+    <form class="settings-form nas-form" data-nas-form="" hidden>
+      <input type="hidden" name="entry_id" value="">
+      {{ nas_fields(none) }}
+    </form>
+  </div>
+
+</section>
+
+{# People & agents -- one list, one form (slice 15B; see
+   partials/identity_panel.html for the shape and why). It used to be a
+   table plus a "Create a key" form plus a "New person or agent" form, each
+   with its own permissions grid -- the owner: "way too confusing". The two
+   API-access toggles are not per-identity, so they sit on one line above
+   the list with a sentence of context, and keep working exactly as before.
+   `id="api-keys-panel"` survives as a bare anchor (not a section of its
+   own) so an old `/settings#api-keys-panel` link -- the help drawer's, a
+   bookmark -- still lands somewhere useful on this page. #}
+<section class="settings-panel" id="agents-panel" data-collapsible>
+  <h2>People &amp; agents</h2>
+  <p class="settings-hint">
+    Everyone and everything that can post here or call <a href="/api-docs">the API</a>:
+    you, other people, AI agents. Each one is a name, one API key, the devices
+    that act as it, what its key may do, and a colour.
+  </p>
+
+  <span id="api-keys-panel"></span>
+  <div class="identity-api-access">
+    <span class="field-hint-label">API access</span>
+    <label class="checkbox-label">
+      <input type="checkbox" id="api-keys-require-reads" name="on" value="1"
+             {% if api_require_reads %}checked{% endif %}
+             hx-post="/ui/settings/api-keys/require-reads" hx-trigger="change" hx-swap="none">
+      Require a key to read the API
+    </label>
+    {# The write-side twin. Independent of the checkbox above -- see
+       app/auth.py's own module note -- and, unlike the reads toggle, does NOT
+       turn back off just because the key that flipped it on gets revoked; see
+       services/api_keys.py::require_key_for_writes for why that persistence is
+       the whole point of this control existing. #}
+    <label class="checkbox-label">
+      <input type="checkbox" id="api-keys-require-writes" name="on" value="1"
+             {% if api_require_writes %}checked{% endif %}
+             hx-post="/ui/settings/api-keys/require-writes" hx-trigger="change" hx-swap="none">
+      Require a key to write the API
+    </label>
+    <p class="settings-hint">
+      Both switch on by themselves the moment the first key exists; the write
+      one stays on until you turn it off here.
+    </p>
+  </div>
+
+  <div id="agents-table">
+    {% include "partials/identity_panel.html" %}
+  </div>
+</section>
+
+<section class="settings-panel" id="docs" data-collapsible>
+  <h2>Documentation</h2>
+  <p class="settings-hint">The guide explains every section and option in plain
+     words; the API docs are the live contract an agent reads, generated from
+     this build.</p>
+  <p>
+    <a href="/guide">Open the guide</a> &middot;
+    <a href="/api-docs">API docs</a> &middot;
+    <a href="/api-docs.md">Markdown</a> &middot;
+    <a href="/llms.txt">llms.txt</a>
+  </p>
+</section>
+  </div>{# /settings-columns #}
+</div>{# /settings-layout #}
+
+</div>{# /settings-tab-global #}
+
+<div class="settings-tabpanel" data-tab-panel="device" id="settings-tab-device" hidden>
+
+{# Per-device, so it is stored in this browser's own cookie rather than the
+   database -- the database is shared by every device that opens the dashboard,
+   which is the wrong scope for "hide this on the work laptop". Menu options'
+   Show column moved to a global column (Section.hidden) this round, so this
+   panel no longer has a way to hide a section for one browser only -- what's
+   left is exactly the device's own name and which note tags it hides.
+   `hidden_sections` (the cookie field a per-device hide used to live in) has
+   had no writer in this UI since v1.28 -- the field below was removed
+   because there was nothing left in this form that could ever populate it.
+   device.py's read()/serialize() still round-trip the key so a cookie set
+   before this deploy (or by hand) degrades gracefully rather than erroring;
+   see Section.hidden and _sidebar_context() in app/routers/ui.py for where
+   `hidden_sections` still gets read. #}
+<section class="settings-panel">
+  <h2>This device
+    {% if device_view_active %}<span class="device-badge">work view on</span>{% endif %}
+  </h2>
+  <p class="settings-hint">
+    What this browser shows, beyond what's hidden for everyone in Menu
+    options above: this device's own name, and which note tags it hides.
+    Saved on this device only &mdash; every other device keeps its own.
+  </p>
+
+  {# hx-post only, no method="post": a native form submission over plain HTTP
+     makes the browser interrupt with a security warning first. #}
+  <form class="settings-form" hx-post="/ui/settings/device">
+    <div class="form-row">
+      <label>This device's name
+        {# `data-device-name-original` is what app.js's own "device name save
+           button" IIFE compares a keystroke against to decide whether the
+           Save button next to this field should be showing at all -- the bug
+           this whole field exists to fix was a save that happened invisibly
+           on blur, with no sign either way that typing a name and stopping
+           had (or hadn't) actually stuck. Saved with a plain fetch, same as
+           the sidebar footer's own rename widget (app.js) that posts to the
+           exact same /ui/settings/device/name route -- not hx-post, because
+           that route's form field is named `name`, not this input's own
+           `device_name` (the field name the OTHER route on this page, the
+           bottom "Save for this device" button's full-form submit, needs),
+           and htmx's hx-include can't rename a field on the way out. #}
+        <span class="device-name-field">
+          <input type="text" name="device_name" id="device-name-input"
+                 value="{{ device_view.name }}" data-device-name-original="{{ device_view.name }}"
+                 placeholder="the kitchen phone" maxlength="40" autocomplete="off">
+          {# Hidden until the field's value differs from the saved one; Enter
+             in the input saves the same way a click here does -- see
+             app.js's own IIFE for both. Fires on its own, not via this
+             form's bottom "Save for this device" button, so a person who
+             only changed the name doesn't have to find that button several
+             fields down to confirm it stuck. #}
+          <button type="button" class="btn btn-secondary device-name-save" id="device-name-save" hidden>Save</button>
+        </span>
+        <span class="field-hint">What other devices see when this one has a note open.</span>
+      </label>
+    </div>
+
+    <div class="form-row">
+      <label class="wide">Hide notes tagged
+        {{ fields.tag_field('hidden_note_tags', device_view.hidden_note_tags,
+                            available_tags, 'add a tag to hide', suggest=true) }}
+        <span class="field-hint">
+          Notes carrying any of these stay off the wall on this device. The tags
+          you can hide appear as clickable chips below the input &mdash; click one
+          to hide it. Opening a tag directly still shows its notes &mdash; this
+          keeps them out of sight, not out of reach.
+        </span>
+      </label>
+    </div>
+
+    <div class="form-actions"><button type="submit" class="btn btn-primary">Save for this device</button></div>
+  </form>
+</section>
+
+</div>{# /settings-tab-device #}
+
+{% endblock %}
+
+{% block page_scripts %}
+  {# The tag widget in notes.js runs on any [data-tag-input], including the one
+     on this page. It is a one-line load: the file is immutable-cached per deploy,
+     and settings is visited rarely. The widget watches for clicks on suggested
+     chips and manages the hidden input that gets posted with the form. #}
+  <script src="/static/uploads.js?v={{ static_version }}"></script>
+  <script src="/static/notes_serialize.js?v={{ static_version }}"></script>
+  <script src="/static/paste_markdown.js?v={{ static_version }}"></script>
+  <script src="/static/notes.js?v={{ static_version }}"></script>
+{% endblock %}

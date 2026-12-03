@@ -1,0 +1,27 @@
+{# The homepage feed's rows -- what /ui/home/feed re-renders every 60s into
+   #home-feed (the wrapper with the hx-get lives in overview.html and is never
+   itself replaced). One row per note / post thread / project / list in
+   last-opened order (services/recent.py::feed); the whole row is the link.
+
+   Plain text only, no rendered markdown: a note's body can contain links and
+   an anchor inside an anchor is illegal, and a one-line excerpt is all a feed
+   row wants. `ts` is the opened time when `opened`, else the item's own
+   edit/post time (r.verb says which), so the wording never claims an open
+   that never happened. #}
+{% if feed %}
+{% for r in feed %}
+<a class="home-feed-row" href="{{ r.href }}">
+  <span class="nav-icon home-feed-icon" data-icon="{{ r.icon }}" aria-hidden="true"></span>
+  <span class="home-feed-main">
+    <span class="home-feed-title">{{ r.title }}</span>
+    {% if r.snippet %}<span class="home-feed-snippet">{{ r.snippet }}</span>{% endif %}
+  </span>
+  <span class="home-feed-side">
+    <span class="home-feed-kind">{{ r.label }}</span>
+    <span class="home-feed-time">{{ 'opened' if r.opened else r.verb }} {{ r.ts | relative_time }}</span>
+  </span>
+</a>
+{% endfor %}
+{% else %}
+<p class="home-empty">Nothing here yet. Notes, posts, projects and lists you create or open show up here.</p>
+{% endif %}

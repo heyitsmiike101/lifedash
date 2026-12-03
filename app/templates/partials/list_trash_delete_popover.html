@@ -1,0 +1,14 @@
+{# The single per-page "delete this list forever" popover -- opened by
+   lists.js's wireTrashDeletePopover when any trashed tile's own "Delete
+   forever" button is clicked. Same shape as list_section_delete_popover.html
+   (one shared instance, positioned near the button that opened it) since
+   "Delete forever" is the one irreversible action Trash offers and still
+   gets a confirm step, per the brief -- just not window.confirm. #}
+<div class="list-popover" data-list-trash-delete-popover hidden
+     role="dialog" aria-label="Delete list forever">
+  <p class="list-popover-confirm" data-list-trash-delete-confirm></p>
+  <div class="list-popover-foot">
+    <button type="button" class="btn btn-secondary" data-list-trash-delete-cancel>Cancel</button>
+    <button type="button" class="btn btn-danger" data-list-trash-delete-confirm-go>Delete forever</button>
+  </div>
+</div>

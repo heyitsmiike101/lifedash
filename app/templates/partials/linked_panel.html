@@ -1,0 +1,117 @@
+{# One entity's Linked panel -- everything app/services/links.py::linked()
+   found in either direction, grouped by kind. Loaded lazily
+   (hx-get, hx-trigger="load") from the note editor's foot, the post thread
+   view and the project header, so opening any of those never waits on a
+   link query it might not need -- see BRIEF_4_links.md.
+
+   `link_kind`/`link_id` are already NORMALISED (see ui.py::_link_panel_response)
+   -- "item" if this note is one, "note" otherwise -- so every hx-vals below
+   names this entity the one consistent way its own unlink/link routes will
+   recognise again. #}
+{# Bracket access throughout this file, never dot -- "items" is also a real
+   method on a plain dict (groups.items would silently return THAT, a bound
+   method, instead of the group list, since Jinja's `.` tries attribute
+   lookup before falling back to `[]`). #}
+{% set total = (groups['notes'] | length) + (groups['items'] | length) + (groups['posts'] | length) + (groups['projects'] | length) %}
+{# Closed by default, everywhere this panel is dropped in (a project header,
+   an item editor, a post thread) -- see BRIEF_6A_projects_polish.md.
+   app.js's own wireLinkedPanels remembers the open/closed state per KIND in
+   localStorage (not per instance -- opening the panel on one note doesn't
+   mean opening it on every other note too, but it does mean the NEXT note
+   you open starts the way you left the last one), and applies it right
+   after this markup lands, `open` here included -- a `<details>` with no
+   JS at all still opens on click, so nothing about this breaks with
+   scripts off. #}
+<div class="linked-panel" id="linked-panel-{{ link_kind }}-{{ link_id }}">
+  {# Always visible, collapsed or not -- the disclosure below still starts
+     (and stays, per-kind) closed by default, but "how do I link something to
+     this" should never require finding and opening that disclosure first.
+     Wired in app.js's own linked-panel IIFE: opens the <details> (which
+     persists to localStorage exactly like clicking the summary would) and
+     focuses the search input in one action. #}
+  <div class="linked-panel-toprow">
+    <button type="button" class="linked-panel-quick-add" data-linked-panel-quick-add
+            aria-label="Link something to this">+ Link</button>
+  </div>
+  <details data-linked-panel-kind="{{ link_kind }}">
+    <summary class="linked-panel-summary">Linked<span class="chip-badge">{{ total }}</span></summary>
+    <div class="linked-panel-body">
+      {% for group_key, group_label in (
+          ("notes", "Notes"), ("items", "Items"),
+          ("posts", "Posts"), ("projects", "Projects")) %}
+      {% if groups[group_key] %}
+      <div class="linked-panel-group">
+        <div class="linked-panel-group-label">{{ group_label }}</div>
+        {% for row in groups[group_key] %}
+        <span class="chip linked-panel-row{% if row.archived %} is-archived{% endif %}">
+          <a href="{{ row.url }}">{{ row.title }}</a>
+          {% if row.implicit %}<span class="linked-panel-flag" title="Mentioned in the text, not linked on purpose">auto</span>{% endif %}
+          {% if row.archived %}<span class="linked-panel-flag" title="Archived">archived</span>{% endif %}
+          {% if not row.implicit %}
+          <button type="button" class="linked-panel-x" aria-label="Remove this link" title="Remove this link"
+                  hx-post="/ui/links/unlink" hx-target="#linked-panel-{{ link_kind }}-{{ link_id }}" hx-swap="outerHTML"
+                  hx-vals='{"src_kind": "{{ link_kind }}", "src_id": {{ link_id }}, "dst_kind": "{{ row.kind }}", "dst_id": {{ row.id }}}'
+                  >&#10005;</button>
+          {% endif %}
+        </span>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endfor %}
+      {% if not total %}
+      <p class="linked-panel-empty">Nothing linked yet.</p>
+      {% endif %}
+
+      {# Slice 10D: notes/items/posts that mention THIS note's own title,
+         whole-word and case-insensitive, but carry no link to it yet
+         (services/links.py::unlinked_mentions) -- a nudge for the mentions
+         a `#47` or a pasted note URL would already have auto-linked, but a
+         plain name never does. Every row's own "Link" button just POSTs
+         the same explicit-link route the picker below uses, re-rendering
+         this whole panel (the row then moves into its real group above,
+         and out of this one, on the very next render). #}
+      {% if mentions %}
+      <div class="linked-panel-group linked-panel-mentions">
+        <div class="linked-panel-group-label">Mentioned, not linked</div>
+        {% for row in mentions %}
+        <span class="chip linked-panel-row">
+          <a href="{{ row.url }}">{{ row.title }}</a>
+          <button type="button" class="linked-panel-link-btn" title="Link this" aria-label="Link {{ row.title }}"
+                  hx-post="/ui/links" hx-target="#linked-panel-{{ link_kind }}-{{ link_id }}" hx-swap="outerHTML"
+                  hx-vals='{"src_kind": "{{ link_kind }}", "src_id": {{ link_id }}, "dst_kind": "{{ row.kind }}", "dst_id": {{ row.id }}}'
+                  >Link</button>
+        </span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {# A combobox, not a bare input -- role/aria-* wired by hand since this
+         is plain htmx, not a component library: aria-expanded and
+         aria-activedescendant are kept current by app.js's own linked-panel
+         IIFE (set on every results swap and every arrow-key move), the same
+         accessible-autocomplete shape notes.js's own @-mention popover
+         already uses for the editor. 130ms debounce (was 250ms) -- the
+         picker's own query got cheaper this slice (SQL-filtered projects,
+         fewer wasted rows), so the box no longer needs as much slack before
+         it asks. #}
+      <div class="linked-panel-add">
+        {# name="q" is not decoration -- htmx names a request parameter after
+           the input's own `name`, so a nameless combobox sends no `q` at all
+           on every keystroke, and /ui/links/picker's `q: str = ""` default
+           makes that failure silent: 200, empty body, looks like "no
+           matches" instead of "broken". This is exactly the one-word
+           attribute someone later "cleans up" as redundant on an unnamed
+           input -- don't. See tests/test_phase160_linked_panel_search.py. #}
+        <input type="text" class="linked-panel-add-input" name="q" placeholder="Link to a note, item, post or project&hellip;"
+               autocomplete="off" spellcheck="false"
+               role="combobox" aria-expanded="false" aria-autocomplete="list" aria-haspopup="listbox"
+               aria-controls="linked-panel-results-{{ link_kind }}-{{ link_id }}"
+               aria-label="Link to a note, item, post or project"
+               hx-get="/ui/links/picker" hx-trigger="input changed delay:130ms"
+               hx-target="#linked-panel-results-{{ link_kind }}-{{ link_id }}" hx-swap="innerHTML"
+               hx-vals='{"src_kind": "{{ link_kind }}", "src_id": {{ link_id }}}'>
+        <div class="linked-panel-results" id="linked-panel-results-{{ link_kind }}-{{ link_id }}" role="listbox"></div>
+      </div>
+    </div>
+  </details>
+</div>

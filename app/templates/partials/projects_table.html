@@ -1,0 +1,104 @@
+{# List view: one row per item, the same rows board.html shows without the
+   bucket grouping (see projects_svc.table()). Column headers are plain links
+   carrying ?sort=&dir=, same shape as the Files page's own sort chips
+   (files_pane.html) -- a click always keeps `project`/`view` too, or the
+   click would silently drop the board it's sorting. #}
+{% macro sort_link(key, label) %}
+{% set next_dir = 'desc' if (sort == key and direction == 'asc') else 'asc' %}
+<a class="table-sort{% if sort == key %} is-active{% endif %}"
+   href="/projects?project={{ project.id }}&view=list&sort={{ key }}&dir={{ next_dir }}">
+  {{ label }}{% if sort == key %}<span class="files-sort-arrow" aria-hidden="true">{{ '▲' if direction == 'asc' else '▼' }}</span>{% endif %}
+</a>
+{% endmacro %}
+{% if due_filter %}
+<div class="projects-table-filter">
+  Showing items due <strong>{{ due_filter }}</strong>
+  <a href="/projects?project={{ project.id }}&view=list">Clear</a>
+</div>
+{% endif %}
+<table class="projects-table" data-project-id="{{ project.id }}">
+  <thead>
+    <tr>
+      <th>{{ sort_link('title', 'Title') }}</th>
+      <th>Bucket</th>
+      <th>{{ sort_link('priority', 'Priority') }}</th>
+      <th>{{ sort_link('start_date', 'Start') }}</th>
+      <th>{{ sort_link('due_date', 'Due') }}</th>
+      <th>Progress</th>
+      <th>Assignee</th>
+      <th>Tags</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr id="item-row-{{ row.id }}" class="due-{{ row.due_status }}" data-item-id="{{ row.id }}">
+      <td data-label="Title">
+        {# Feeds projects.js's multi-select (same Set + bulk bar as the
+           Board's per-card checkbox). A bare checkbox: no handler on it
+           preventDefaults, or the browser reverts the check. #}
+        <label class="row-select" title="Select"><input type="checkbox" class="row-select-checkbox" data-select-item="{{ row.id }}" aria-label="Select {{ row.title or ('item ' ~ row.id) }}"></label>
+        <button type="button" class="projects-table-title" data-title-edit hx-post="/ui/notes/{{ row.note_id }}/editing"
+                hx-target="#note-modal" hx-swap="innerHTML">
+          {{ row.title or ('item ' ~ row.id) }}
+        </button>
+        <button type="button" class="title-edit-btn" data-title-edit-btn aria-label="Rename item" title="Rename">&#9998;</button>
+      </td>
+      <td data-label="Bucket">
+        {# Every field below is a plain CHIP first -- no `<select>` or
+           `<input type=date>` sits in the page until you click one. A click
+           on a `.table-edit-chip` (projects.js's own list-view section)
+           builds the real control from `data-field`/`data-value`/
+           `data-options` on demand, wires it to the exact route the old
+           always-visible controls posted to (below, in the comment they
+           used to sit next to), and swaps it back to a chip on blur --
+           see that file for why this beats a table full of native chrome
+           you have to squint past to read a row. #}
+        <button type="button" class="table-edit-chip" data-field="bucket_id"
+                data-value="{{ row.bucket_id }}"
+                data-options='[{% for b in buckets %}{"value":{{ b.id }},"label":"{{ b.name }}"}{% if not loop.last %},{% endif %}{% endfor %}]'>
+          {{ (buckets | selectattr("id", "equalto", row.bucket_id) | first).name }}
+        </button>
+      </td>
+      <td data-label="Priority">
+        <button type="button" class="table-edit-chip priority-{{ row.priority }}" data-field="priority"
+                data-value="{{ row.priority }}"
+                data-options='[{% for p in priorities %}{"value":"{{ p }}","label":"{{ p | capitalize }}"}{% if not loop.last %},{% endif %}{% endfor %}]'>
+          {{ row.priority | capitalize }}
+        </button>
+      </td>
+      <td data-label="Start">
+        {# Humanised with start_label (due_label's kind="start" sibling), not
+           due_label -- a start date in the past isn't a problem the way a
+           due date is, so this reads "started Nd ago" rather than borrowing
+           Due's "Nd overdue" wording, and there's no due-{{ }} class here,
+           only the label. data-value stays the raw ISO for the inline
+           editor to read back. #}
+        <button type="button" class="table-edit-chip" data-field="start_date" data-kind="date"
+                data-value="{{ row.start_date or '' }}">{% if row.start_date %}<time datetime="{{ row.start_date }}">{{ row.start_date | start_label(today_date) }}</time>{% else %}—{% endif %}</button>
+      </td>
+      <td data-label="Due">
+        <button type="button" class="table-edit-chip due-{{ row.due_status }}" data-field="due_date" data-kind="date"
+                data-value="{{ row.due_date or '' }}"{% if row.due_date %} title="{{ row.due_date }}"{% endif %}>{% if row.due_date %}<time datetime="{{ row.due_date }}">{{ row.due_date | due_label(today_date) }}</time>{% else %}—{% endif %}</button>
+      </td>
+      <td data-label="Progress">
+        {% if row.task_progress %}
+        <span class="board-card-progress{% if row.task_progress[0] == row.task_progress[1] %} is-done{% endif %}">
+          <span class="board-card-progress-bar"><span style="width: {{ ((100 * row.task_progress[0] / row.task_progress[1]) | round | int) if row.task_progress[1] else 0 }}%"></span></span>
+          {{ row.task_progress[0] }}/{{ row.task_progress[1] }}
+        </span>
+        {% endif %}
+      </td>
+      <td data-label="Assignee">{% if row.assignee %}<span class="board-card-assignee">@{{ row.assignee }}</span>{% endif %}</td>
+      <td data-label="Tags">{% for t in row.tags if t != "files" %}<span class="chip chip-static">#{{ t }}</span>{% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if not rows %}
+<div class="empty-state empty-state-lg">
+  <span class="nav-icon empty-state-icon" data-icon="board" aria-hidden="true"></span>
+  <strong>Nothing on this board yet.</strong>
+  <p>Switch to Board and click + Add in any column.</p>
+</div>
+{% endif %}
+{% include "partials/projects_bulk_bar.html" %}

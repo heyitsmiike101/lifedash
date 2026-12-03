@@ -1,0 +1,348 @@
+{# The whole weather page below its header. Shared verbatim by /weather and
+   by the Dashboard, so there is one definition of what 'the weather page'
+   is and the two can't drift apart. #}
+{# A one-off look at another area. Nothing here persists: the ZIP rides in the
+   URL so the view is shareable and reloadable, and home stays whatever Settings
+   says it is. Moving home is a Settings decision -- it recomputes every
+   listing's distance and changes the hurricane math, which is not something a
+   checkbox on a weather page should do in passing. #}
+{# hx-post rather than a real form navigation: a plain-HTTP page can't submit a
+   form without the browser interrupting with a "not secure" warning first. #}
+<form class="wx-location" hx-post="/ui/weather/location">
+  <label class="wx-zip-label">
+    Look up a ZIP
+    <input type="text" name="zip" value="{{ viewing.zip if viewing else '' }}"
+           inputmode="numeric" pattern="[0-9]*" maxlength="10"
+           {# The home ZIP when there is one, so the box shows what "leave it
+              blank" would mean. The fallback is a placeholder rather than
+              somebody's actual ZIP, which is what it used to be. #}
+           placeholder="{{ home_zip or 'ZIP code' }}" required>
+  </label>
+  <button type="submit" class="btn btn-primary">Show</button>
+  {% if viewing %}<a class="btn btn-secondary" href="/weather">Back to home</a>{% endif %}
+  <span class="wx-location-note">One-off &mdash; home is set in <a href="/settings">Settings</a>.</span>
+</form>
+
+{% if zip_error %}<div class="settings-error">{{ zip_error }}</div>{% endif %}
+
+{% if viewing %}
+<div class="wx-viewing">
+  Showing <strong>{{ viewing.zip }}</strong> &mdash; {{ viewing.label }}.
+  Nothing was saved: home is still {{ home_label or 'unchanged' }}, and storm
+  tracking, distances and alerts everywhere else still use it.
+</div>
+{% endif %}
+
+{# Storms lead the page and vanish when there are none -- for most of the year
+   this section simply isn't there, and the forecast is the first thing you see.
+   The unavailable case still speaks up though: silence would read as "no
+   storms" when it actually means "we couldn't ask", and those are extremely
+   different things to tell someone in September. #}
+{% if weather.nws_alerts.alerts %}
+<section class="nws-alerts" id="alerts">
+  <h2 class="section-subhead">Active NWS alerts</h2>
+  {# Worst-first, soonest-first within a severity -- weather.parse_nws_alerts
+     sorts before this ever sees the list, so "first" here always means
+     "most worth reading first". #}
+  {% for a in weather.nws_alerts.alerts %}
+  <details class="nws-alert severity-{{ a.severity|lower }}"{% if a.event and 'Warning' in a.event %} open{% endif %}>
+    <summary>
+      <strong>{{ a.event }}</strong>
+      <span class="nws-chips">
+        {% if a.severity %}<span class="nws-chip nws-chip-severity-{{ a.severity|lower }}">{{ a.severity }}</span>{% endif %}
+        {% if a.urgency %}<span class="nws-chip nws-chip-urgency">{{ a.urgency }}</span>{% endif %}
+        {% if a.certainty %}<span class="nws-chip nws-chip-certainty">{{ a.certainty }}</span>{% endif %}
+      </span>
+      {% if a.expires %}<span class="nws-alert-expires">until {{ a.expires | local_time }}</span>{% endif %}
+    </summary>
+    {% if a.headline %}<p class="nws-alert-headline">{{ a.headline }}</p>{% endif %}
+    {% if a.area %}<p class="nws-alert-area">{{ a.area }}</p>{% endif %}
+    <p class="nws-alert-window">
+      {{ a.onset | local_time if a.onset else 'now' }}
+      &rarr;
+      {{ a.ends | local_time if a.ends else 'until further notice' }}
+      {% if a.senderName %}<span class="nws-alert-sender">&middot; {{ a.senderName }}</span>{% endif %}
+    </p>
+    {% if a.description %}
+    <div class="nws-alert-desc">
+      {% for para in a.description.split('\n\n') %}
+      {% if para.strip() %}<p>{{ para }}</p>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% if a.instruction %}
+    <div class="nws-alert-instruction">
+      <strong>What to do:</strong>
+      {% for para in a.instruction.split('\n\n') %}
+      {% if para.strip() %}<p>{{ para }}</p>{% endif %}
+      {% endfor %}
+    </div>
+    {% endif %}
+  </details>
+  {% endfor %}
+</section>
+{% endif %}
+{% include "partials/wx_storms.html" %}
+
+{# Home's own wind outlook -- "when does it hit MY house" -- only surfaced when
+   a storm is actually being tracked; in calm weather it's just noise. Two-step
+   lookup, not weather.daily_forecast.wind_timeline: if daily_forecast is absent
+   the first access yields Undefined, and chaining .wind_timeline onto Undefined
+   RAISES (unlike a single missing-key access, which is silently Undefined). #}
+{% set df = weather.daily_forecast %}
+{% set wt = df.wind_timeline if df else None %}
+{% if weather.storms and wt %}
+<section class="wind-timeline-panel">
+  <h2 class="section-subhead">Wind at home &mdash; next 48 hours</h2>
+  <div class="wind-onset">
+    {% if wt.ts_onset %}
+    <span class="wind-onset-badge ts">TS-force wind (&ge;39 mph) arrives ~{{ wt.ts_onset | local_time }}</span>
+    {% else %}
+    <span class="wind-onset-badge ok">No tropical-storm-force wind forecast at home in 48h</span>
+    {% endif %}
+    {% if wt.hurricane_onset %}
+    <span class="wind-onset-badge hurr">Hurricane-force wind (&ge;74 mph) arrives ~{{ wt.hurricane_onset | local_time }}</span>
+    {% endif %}
+    {% if wt.peak_gust %}<span class="wind-onset-badge">Peak gust ~{{ wt.peak_gust }} mph</span>{% endif %}
+  </div>
+  <div class="wind-strip">
+    {% for pt in wt.points %}
+    <div class="wind-cell{% if pt.gust and pt.gust >= 74 %} wind-hurr{% elif pt.gust and pt.gust >= 39 %} wind-ts{% endif %}">
+      <div class="wind-cell-time">{{ pt.time | local_time('%-I%p') }}</div>
+      <div class="wind-cell-mph">{{ pt.mph if pt.mph is not none else '&mdash;' }}</div>
+      <div class="wind-cell-gust">{% if pt.gust %}g{{ pt.gust }}{% endif %}</div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="wind-strip-note">mph sustained, g = gust. Sampled every 3 hours from the NWS forecast for home.</p>
+</section>
+{% endif %}
+
+{# Home is still the seeded placeholder (geo.py's home_coords_set() notion of
+   "unset", surfaced here as home_location_state == "unset") -- Kansas has
+   real weather, and rendering a full hero/hourly/7-day/pollen/AQI/radar for
+   the geographic centre of the US read exactly like a genuine personalised
+   forecast with only a small hint text as the tell. A first-time install
+   gets a short empty state pointing at Settings instead; the alerts/storm/
+   wind-timeline sections above are national feeds, not home-specific, so
+   they stay visible either way. A `viewing` (ZIP peek) always has its own
+   real coordinates regardless of what home is, so it renders in full too. #}
+{% if viewing or home_location_state != "unset" %}
+{% include "partials/weather_hero.html" %}
+
+{% set allergens = weather.allergens %}
+{% include "partials/allergens.html" %}
+
+{% set df = weather.daily_forecast %}
+
+{# Radar sits between "what it's doing now" and "what it'll do later", because
+   that's what it answers. The station is whichever NWS radar covers the
+   coordinates being viewed, so peeking at another ZIP moves the radar too.
+   The animated loop is ~0.5MB, hence lazy -- and it's hotlinked from
+   radar.weather.gov the same way the NHC cone graphics are.
+
+   The watch-list of developing systems sits beside it: both answer "what is
+   out there right now", and several near-identical disturbance cards stacked
+   full-height push the actual forecast off the screen for something that is,
+   by definition, not a storm yet. A single development still gets a full card
+   above -- the clutter only starts at two.
+
+   Deliberately OUTSIDE the df.available gate below. The developments come from
+   the NHC feed and the radar comes from the NWS forecast: a failed forecast
+   fetch must not take the storm watch-list down with it, which is exactly the
+   moment it matters most. #}
+{% if (df and df.radar_loop_url) or weather.developments or weather.invests or weather.distant_storms %}
+<div class="radar-row">
+
+{% include "partials/wx_watching.html" %}
+
+{% if df and df.radar_loop_url %}
+<section class="forecast-panel">
+  <h2 class="section-subhead">Radar
+    <span class="radar-station">{{ df.radar_station }}</span>
+  </h2>
+  {# Fixed aspect-ratio frame so the loop reserves its own space before the
+     lazy-loaded GIF ever arrives -- the old bare <img> collapsed to zero
+     height until it loaded, which is what "overflows/cuts off" turned out to
+     be: the panel around it had already settled its layout on nothing. #}
+  <a href="{{ df.radar_page_url }}" target="_blank" rel="noopener" class="radar-link">
+    <div class="radar-frame">
+      <img class="radar-image" src="{{ df.radar_loop_url }}" loading="lazy"
+           alt="NWS {{ df.radar_station }} radar loop">
+    </div>
+  </a>
+  <p class="strip-note radar-caption">
+    {{ df.radar_station }} loop
+    {%- set rum = df.get('radar_updated_min') %}
+    {%- if rum is not none %} &middot; station data updated {{ rum }} min ago{% endif %}
+    &middot; <a href="{{ df.radar_page_url }}" target="_blank" rel="noopener">Open full radar &rarr;</a>
+  </p>
+</section>
+{% endif %}
+
+</div>
+{% endif %}
+
+{% if df and df.available %}
+
+{# Hourly first, then the day-by-day detail. Same order a person asks in:
+   "what's it doing this afternoon" before "what's the week look like". #}
+{% if df.hourly %}
+<section class="forecast-panel">
+  <h2 class="section-subhead">Next 24 hours
+    <span class="radar-station">hour by hour</span>
+  </h2>
+  {% set hourly = df.hourly %}
+  {% set curve = df.temp_curve %}
+  {% include "partials/hourly_forecast.html" %}
+</section>
+{% endif %}
+
+{% if df.days %}
+<section class="forecast-panel">
+  <h2 class="section-subhead">Next 7 days
+    <span class="radar-station">low to high, on one scale</span>
+  </h2>
+  {# Same column order as the hourly strip above, labelled for the same reason. #}
+  <div class="wx-days-head" aria-hidden="true">
+    <span class="wx-day-name">Day</span>
+    <span class="wx-day-icon"></span>
+    <span class="wx-day-lo">Low</span>
+    <span class="wx-day-bar">Temperature range</span>
+    <span class="wx-day-hi">High</span>
+    <span class="wx-day-rain">Rain</span>
+    <span class="wx-day-wind">Wind</span>
+    <span class="wx-day-cond">Conditions</span>
+  </div>
+  {# Every bar is scaled to the same week-wide range, so a warm day literally
+     sits further right than a cool one. That single shared scale is what turns
+     seven rows of numbers into a shape you can read without doing arithmetic. #}
+  <div class="wx-days">
+    {% for day in df.days %}
+    <div class="wx-day{% if loop.first %} is-today{% endif %}">
+      <div class="wx-day-name">{{ 'Today' if loop.first else day.date | day_name }}</div>
+      <div class="wx-day-icon">{{ day.short | weather_icon }}</div>
+      <div class="wx-day-lo">{{ day.low if day.low is not none else '--' }}&deg;</div>
+      {# The bar is the day's low-to-high span placed on the WEEK's scale, so
+         its left edge and width both mean something. The title says so, because
+         a bar with no axis is otherwise just a decorative dash. #}
+      <div class="wx-day-bar"
+           title="{% if day.low is not none and day.high is not none %}{{ day.low }}&deg; to {{ day.high }}&deg;, placed on this week's range{% else %}Temperature range{% endif %}">
+        {% if day.bar %}
+        <div class="wx-day-track">
+          <div class="wx-day-fill{% if day.bar.point %} is-point{% endif %}"
+               style="--left: {{ day.bar.left }}%; --width: {{ day.bar.width }}%"></div>
+        </div>
+        {% endif %}
+      </div>
+      {# Today's high stays on screen after its daytime period rolls out of the
+         live feed -- weather.py's _remember_todays_high carries forward the
+         last real value for the day rather than letting this go blank, so a
+         dash here should only ever mean an actual gap in the data. #}
+      <div class="wx-day-hi{% if day.high is none %} is-past{% endif %}">
+        {% if day.high is not none %}{{ day.high }}&deg;{% else %}&mdash;{% endif %}
+      </div>
+      <div class="wx-day-rain{% if day['pop'] >= 40 %} is-wet{% endif %}"
+           title="{{ day['pop'] }}% chance of rain">
+        {% if day['pop'] %}{{ day['pop'] }}%{% else %}&mdash;{% endif %}
+      </div>
+      <div class="wx-day-wind"
+           title="Wind {{ day.wind_mph or '--' }} mph{% if day.wind_dir %} from the {{ day.wind_dir }}{% endif %}">
+        {% if day.wind_deg is not none %}<span class="wx-arrow" style="--deg: {{ day.wind_deg }}deg"></span>{% endif %}
+        {{ day.wind_mph if day.wind_mph is not none else '--' }}<small> mph</small>
+      </div>
+      {# NWS's own narrative for the day, which is where the heat index and the
+         wind range actually live. Fetched all along and never shown. #}
+      <div class="wx-day-cond"{% if day.detailed %} title="{{ day.detailed }}"{% endif %}>
+        {{ day.short or '' }}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{# ---------------------------------------------------------- the month ahead
+
+   Two halves, drawn differently on purpose. The first is a real forecast; the
+   second is what these dates are normally like here, worked out from ten years
+   of observations. Nothing publishes skilful daily numbers a month out, so the
+   alternative to saying which is which would be inventing a fortnight of
+   weather and hoping nobody planned anything around it.
+
+   The rain column means different things either side of that line, which is
+   why each half labels its own: a forecast gives the chance of rain on a day,
+   while history can only say how often it HAS rained on that date. #}
+{% set ma = df.month_ahead %}
+{% if ma and ma.available %}
+<section class="forecast-panel">
+  <h2 class="section-subhead">The next 30 days
+    <span class="radar-station">low to high, on one scale</span>
+  </h2>
+  <div class="wx-days-head wx-month-head" aria-hidden="true">
+    <span class="wx-day-name">Day</span>
+    <span class="wx-day-lo">Low</span>
+    <span class="wx-day-bar">Temperature range</span>
+    <span class="wx-day-hi">High</span>
+    <span class="wx-day-rain">Rain</span>
+  </div>
+  <div class="wx-days wx-month">
+    {% for day in ma.days %}
+    {# The join is announced once, in the strip itself, where the change in
+       what the numbers mean actually happens. #}
+    {% if day.kind == 'normal' and loop.previtem and loop.previtem.kind == 'forecast' %}
+    <p class="wx-month-split">
+      Past here there is no forecast to give &mdash; these are averages for the
+      date from the last {{ ma.normals_years }} years, and the rain figure is how
+      often it rained rather than a chance of it. The pale band behind each bar
+      is where that date's temperatures have actually landed, which is the part
+      an average hides: a date can average 72&deg; and still have run 61 to 80.
+    </p>
+    {% endif %}
+    <div class="wx-day wx-month-day{% if day.kind == 'normal' %} is-normal{% endif %}{% if loop.first %} is-today{% endif %}">
+      <div class="wx-day-name">{{ 'Today' if loop.first else day.date | short_date }}</div>
+      <div class="wx-day-lo">{{ day.low if day.low is not none else '--' }}&deg;</div>
+      <div class="wx-day-bar"
+           title="{% if day.kind == 'forecast' %}{{ day.low }}&deg; to {{ day.high }}&deg;, placed on the month's range{% else %}usually {{ day.low }}&deg; to {{ day.high }}&deg;; over the last {{ ma.normals_years }} years this date has run {{ day.usual_low }}&deg; to {{ day.usual_high }}&deg;{% endif %}">
+        {% if day.bar %}
+        <div class="wx-day-track">
+          {# Behind the average, not instead of it: the width of what actually
+             happens on this date, which is what says whether the average is
+             worth leaning on. #}
+          {% if day.band %}
+          <div class="wx-day-band"
+               style="--left: {{ day.band.left }}%; --width: {{ day.band.width }}%"></div>
+          {% endif %}
+          <div class="wx-day-fill{% if day.bar.point %} is-point{% endif %}"
+               style="--left: {{ day.bar.left }}%; --width: {{ day.bar.width }}%"></div>
+        </div>
+        {% endif %}
+      </div>
+      <div class="wx-day-hi">{{ day.high if day.high is not none else '--' }}&deg;</div>
+      {# The highlight is for a wet day in the FORECAST only. In the normals a
+         high number is just what the season is -- 74% of days in a Florida
+         September -- and colouring that as a warning would make three quarters
+         of the strip look like bad news. #}
+      <div class="wx-day-rain{% if day.kind == 'forecast' and day['pop'] and day['pop'] >= 40 %} is-wet{% endif %}"
+           title="{% if day.kind == 'forecast' %}{{ day['pop'] }}% chance of rain{% else %}it rained here on {{ day['pop'] }}% of these dates{% endif %}">
+        {% if day['pop'] is not none %}{{ day['pop'] }}%{% else %}&mdash;{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <p class="wx-month-note">
+    Next {{ ma.forecast_days }} days forecast by Open-Meteo;
+    the {{ ma.normal_days }} after them are {{ ma.normals_years }}-year averages
+    for this spot.
+  </p>
+</section>
+{% endif %}
+{% endif %}
+{% else %}
+<div class="empty-state empty-state-lg">
+  <strong>No location yet</strong>
+  <p>Set a home location to see a personalised forecast, hourly and 7-day
+    outlook, pollen/AQI, and radar for your own spot.</p>
+  <a class="btn btn-primary empty-state-action" href="/settings#location">Set your location &rarr;</a>
+</div>
+{% endif %}

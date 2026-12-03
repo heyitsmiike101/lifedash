@@ -1,0 +1,27 @@
+{# The templates library overlay's list view -- GET /ui/notes/templates,
+   injected into the overlay body by notes.js's openTemplatesLibrary. Cards,
+   not rows: this is a doorway into a note, closer kin to the wall's own
+   tiles than to the history panel's plain list next to this file.
+
+   Server-rendered and escaped exactly like that history list -- title and
+   snippet are Jinja-autoescaped text, safe to inject via innerHTML. Every
+   card is a plain button notes.js wires with fetch; nothing here is a
+   <form> (see CLAUDE.md on why no page here submits a real one). #}
+{% if templates %}
+<ul class="note-library-list">
+  {% for t in templates %}
+  <li>
+    <button type="button" class="note-library-card" data-library-open="{{ t.id }}">
+      <span class="note-library-card-title">{{ t.title or "Untitled" }}</span>
+      {% if t.snippet %}<span class="note-library-card-snippet">{{ t.snippet }}</span>{% endif %}
+      <span class="note-library-card-when">Updated {{ t.updated_at | relative_time }}</span>
+    </button>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+{# The template's own onboarding -- there is no separate help page for this
+   feature, so the empty library has to say where the button lives. #}
+<p class="note-library-empty">No templates yet -- "Save as template" lives in
+  any open note, next to Duplicate.</p>
+{% endif %}

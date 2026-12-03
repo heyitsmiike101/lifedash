@@ -1,0 +1,178 @@
+{# The Kanban board -- one horizontally-scrolling strip of columns, each a
+   `.board-col[data-bucket-id]` with a `.board-list[data-sortable]` of cards.
+   projects.js wires two SortableJS instances over this markup: one per
+   `.board-list` (cards, `group: "board"` so a card can cross columns) and
+   one over `.board-col-strip` itself (columns, `handle: .board-col-head`) --
+   see that file for both `onEnd` handlers. Re-initialised after every
+   `htmx:afterSettle`, because this whole fragment is replaced wholesale on
+   every write (see partials/projects_body.html).
+
+   Slice 9A: swimlanes (Group by: None/Priority/Assignee/Tag) reshape this
+   into one `.board-col-strip` PER LANE instead of one for the whole board --
+   `board_lanes` (built in ui.py's own _board_lanes off the same, already
+   filtered `board` this file used to render directly) is None for "None",
+   which is why the macro below is the ONLY thing that changed shape: a
+   plain board is one call to it, a grouped one is several. #}
+{% macro render_strip(columns, lane_strip=false) %}
+<div class="board-col-strip"{% if lane_strip %} data-lane-strip="1"{% endif %} data-project-id="{{ project.id }}" data-view="{{ view }}">
+  {% for col in columns %}
+  {% set bucket = col.bucket %}
+  <div class="board-col{% if bucket.over_wip %} is-over-wip{% endif %}{% if bucket.is_done %} is-done-col{% endif %}"
+       data-bucket-id="{{ bucket.id }}">
+    <div class="board-col-head">
+      {# Click to rename in place (projects.js: Enter saves, Escape reverts) --
+         the details menu below keeps WIP / Done / Delete only. #}
+      <span class="board-col-name" role="button" tabindex="0" data-kbd-activate
+            data-bucket-rename="{{ bucket.id }}" aria-label="Rename column {{ bucket.name }}">{{ bucket.name }}</span>
+      {# col['items'], not col.items -- "items" is also dict.items(), the
+         bound method, which Jinja's attribute-then-item fallback finds
+         FIRST when col is a plain dict (see services/projects.py's own
+         board(), which returns one). #}
+      <span class="board-col-count">{{ col['items'] | length }}{% if bucket.wip_limit %}/{{ bucket.wip_limit }}{% endif %}</span>
+      {% if not lane_strip %}
+      <details class="board-col-menu">
+        <summary aria-label="Column options">&#8942;</summary>
+        <div class="board-col-menu-panel">
+          <form hx-post="/ui/projects/buckets/{{ bucket.id }}/wip" hx-target="#projects-body" hx-swap="outerHTML">
+            <input type="hidden" name="view" value="{{ view }}">
+            <input type="number" name="limit" min="0" placeholder="No limit"
+                   aria-label="WIP limit for {{ bucket.name }}"
+                   value="{{ bucket.wip_limit if bucket.wip_limit is not none else '' }}">
+            <button type="submit" class="btn btn-secondary">Set WIP</button>
+          </form>
+          <form hx-post="/ui/projects/buckets/{{ bucket.id }}/done" hx-target="#projects-body" hx-swap="outerHTML">
+            <input type="hidden" name="view" value="{{ view }}">
+            <input type="hidden" name="on" value="{{ '0' if bucket.is_done else '1' }}">
+            <button type="submit" class="btn btn-secondary">
+              {{ 'Unmark as Done column' if bucket.is_done else 'Mark as Done column' }}
+            </button>
+          </form>
+          {% if board | length > 1 %}
+          <form hx-post="/ui/projects/buckets/{{ bucket.id }}/delete" hx-target="#projects-body" hx-swap="outerHTML">
+            <input type="hidden" name="view" value="{{ view }}">
+            <label>Move its cards to
+              <select name="move_to">
+                {% for other in board if other.bucket.id != bucket.id %}
+                <option value="{{ other.bucket.id }}">{{ other.bucket.name }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <button type="submit" class="btn btn-danger">Delete column</button>
+          </form>
+          {% endif %}
+        </div>
+      </details>
+      {% endif %}
+    </div>
+
+    {# `{%- for` / `endfor -%}`: an empty column must render truly empty so
+         app.css's `.board-list:empty::before` "No cards" hint matches (a
+         whitespace text node defeats :empty). #}
+    <div class="board-list" data-sortable data-bucket-id="{{ bucket.id }}">
+      {%- for it in col['items'] %}
+      <div class="board-card" role="button" tabindex="0" data-kbd-activate
+           aria-label="Open {{ it.title or (it.body | truncate(60)) or ('item ' ~ it.id) }}"
+           data-item-id="{{ it.id }}" data-note-id="{{ it.note_id }}"
+           data-priority="{{ it.priority }}" data-assignee="{{ it.assignee or '' }}"
+           hx-post="/ui/notes/{{ it.note_id }}/editing" hx-target="#note-modal" hx-swap="innerHTML"
+           hx-trigger="click">
+        {# The multi-select checkbox: hidden until the card is hovered/focused
+           or the board is already mid-selection (`.board-view.has-selection`
+           forces every checkbox visible so a touch device can build a
+           selection with taps instead of a hover it can't produce). Its own
+           click never opens the editor -- projects.js stops that click's
+           propagation before this card's own hx-trigger sees it. #}
+        <label class="board-card-select" title="Select">
+          <input type="checkbox" class="board-card-checkbox" data-select-item="{{ it.id }}" tabindex="-1">
+        </label>
+        {% if it.priority != "none" %}
+        <span class="board-card-priority priority-{{ it.priority }}" title="Priority: {{ it.priority }}"></span>
+        {% endif %}
+        <strong class="board-card-title" data-title-edit>{{ it.title or (it.body | truncate(60)) or ('item ' ~ it.id) }}</strong>
+        {# Inline rename (projects.js): double-click the title, press F2, or use
+           this pencil (always shown on touch). It posts the same
+           /ui/projects/items/{id}/field route the list view's chips use. #}
+        <button type="button" class="title-edit-btn" data-title-edit-btn tabindex="-1"
+                aria-label="Rename card" title="Rename">&#9998;</button>
+        <div class="board-card-meta">
+          {% if it.priority != "none" %}
+          <span class="board-card-priority-label priority-{{ it.priority }}">{{ it.priority | capitalize }}</span>
+          {% endif %}
+          {% if it.due_date %}
+          <span class="board-card-due due-{{ it.due_status }}">
+            <time datetime="{{ it.due_date }}" title="{{ it.due_date }}">{{ it.due_date | due_label(today_date) }}</time>
+          </span>
+          {% endif %}
+          {% if it.task_progress %}
+          <span class="board-card-progress{% if it.task_progress[0] == it.task_progress[1] %} is-done{% endif %}">
+            <span class="board-card-progress-bar"><span style="width: {{ ((100 * it.task_progress[0] / it.task_progress[1]) | round | int) if it.task_progress[1] else 0 }}%"></span></span>
+            {{ it.task_progress[0] }}/{{ it.task_progress[1] }}
+          </span>
+          {% endif %}
+          {% if "files" in it.tags %}<span class="board-card-attach" title="Has attachments">&#128206;</span>{% endif %}
+          {% if it.milestone %}<span class="board-card-milestone" title="Milestone">&#9670;</span>{% endif %}
+          {% if it.assignee %}<span class="board-card-assignee" title="Assigned to {{ it.assignee }}">@{{ it.assignee }}</span>{% endif %}
+        </div>
+        {% if it.tags | reject("equalto", "files") | list %}
+        <div class="board-card-tags">
+          {% for t in (it.tags | reject("equalto", "files") | list)[:2] %}<span class="chip chip-static">#{{ t }}</span>{% endfor %}
+          {% if (it.tags | reject("equalto", "files") | list) | length > 2 %}
+          <span class="chip chip-static">+{{ (it.tags | reject("equalto", "files") | list) | length - 2 }}</span>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor -%}
+    </div>
+
+    {# "+ Add" reuses /ui/notes/start's own instant-create/empty-discard
+       semantics rather than a second, duplicate creation route -- see
+       ui_start_note in ui.py for the kind=item branch this posts into. #}
+    <form class="board-col-add" hx-post="/ui/notes/start" hx-target="#note-modal" hx-swap="innerHTML"
+          hx-vals='{"kind": "item", "project_id": "{{ project.id }}", "bucket_id": "{{ bucket.id }}"}'>
+      <button type="submit" class="board-col-add-btn">+ Add</button>
+    </form>
+  </div>
+  {% endfor %}
+
+  {% if not lane_strip %}
+  <form class="board-col-new" hx-post="/ui/projects/{{ project.id }}/buckets" hx-target="#projects-body" hx-swap="outerHTML">
+    <input type="hidden" name="view" value="{{ view }}">
+    <input type="text" name="name" placeholder="+ Bucket" maxlength="80" required>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{# The phone column indicator ("Backlog 1 · Doing 1 · Done 1") used to sit
+   here, as its own row above the strip. It now renders inside
+   partials/projects_filter_bar.html, on the same row as the phone
+   "View options" button, so a 375px board spends one row on controls
+   instead of two before the first card (test_phase137's 260px gate). Both
+   partials live inside #projects-body, which is what pulse swaps, so the
+   counts still refresh live. #}
+
+<div class="board-view{% if board_density == 'compact' %} is-compact{% endif %}"
+     data-group-by="{{ board_group }}">
+  {% if board_lanes %}
+  {% for lane in board_lanes %}
+  <div class="board-lane" data-lane-key="{{ lane.key }}"{% if lane.readonly %} data-lane-readonly="1"{% endif %}>
+    <details class="board-lane-head" open>
+      <summary>
+        <span class="board-lane-label">{{ lane.label }}</span>
+        <span class="board-lane-count chip-badge">{{ lane.count }}</span>
+      </summary>
+    </details>
+    <div class="board-lane-body">
+      {{ render_strip(lane.columns, lane_strip=true) }}
+    </div>
+  </div>
+  {% endfor %}
+  {% else %}
+  {{ render_strip(board) }}
+  {% endif %}
+</div>
+
+{# The floating bulk action bar lives in its own partial, shared with the
+   List view (partials/projects_table.html). #}
+{% include "partials/projects_bulk_bar.html" %}

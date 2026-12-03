@@ -1,0 +1,56 @@
+[project]
+name = "life-dash"
+version = "1.50.0"
+description = "LAN-only personal dashboard: posts, notes, files, weather"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "sqlalchemy>=2.0.36",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "jinja2>=3.1.4",
+    "httpx>=0.27.0",
+    "python-multipart>=0.0.12",
+    # The Files page talks SMB2/3 to the NAS. Pulls in `cryptography`, which is
+    # also what encrypts the stored NAS password -- see services/secrets.py.
+    "smbprotocol>=1.14.0",
+    # Files-page thumbnails (slice 9D): decoding JPEG/PNG/GIF/WebP and
+    # re-encoding a downscaled JPEG is exactly the kind of thing this repo
+    # otherwise hand-rolls to avoid a dependency (see markdown.py's own
+    # docstring) -- except image codecs are the SMB situation all over
+    # again: nobody should hand-roll a JPEG decoder. New dependency; the
+    # runtime image needs a rebuild, not just a redeploy of app code -- see
+    # DEPLOY.md's v1.36.0 entry.
+    "Pillow>=10.4.0",
+    # The MCP server (v1.38.0): Streamable HTTP mounted at /mcp inside this
+    # same container -- one process, one identity layer, one scope table.
+    # New runtime dependency; the image needs a rebuild, not just a redeploy.
+    "mcp>=2.2,<3",
+    # v1.40.0 adds no runtime dependency -- template/JS/CSS fixes only, see
+    # DEPLOY.md's v1.40.0 entry (plain restart on rebuild, no new layer).
+    # v1.41.0 adds no runtime dependency either -- migration v32 (one new
+    # table, one data move) needs a rebuild+restart for the schema change,
+    # not a new image layer, see DEPLOY.md's v1.41.0 entry.
+    # v1.42.0 adds no runtime dependency and no migration -- templates/JS/CSS
+    # fixes only, see DEPLOY.md's v1.42.0 entry (plain rebuild+restart).
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "playwright>=1.48.0",
+    # Windows has no system tz database; zoneinfo needs this to find America/New_York.
+    "tzdata; sys_platform == 'win32'",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+# tests/ has no __init__.py, so pytest would otherwise only put tests/ on the
+# path and `import app` would fail.
+pythonpath = ["."]
+
+[tool.setuptools.packages.find]
+include = ["app*"]

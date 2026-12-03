@@ -1,0 +1,42 @@
+{# The floating bulk action bar (slice 9A) -- shared by the Board and List
+   views. Hidden until at least one card/row is selected (projects.js toggles `hidden` and fills in the count).
+   Deliberately outside `.board-view`/the table so it stays fixed to the viewport
+   rather than scrolling away with a wide board's own horizontal scroll. #}
+<div class="board-bulk-bar" data-bulk-bar hidden>
+  <span class="board-bulk-count" data-bulk-count>0 selected</span>
+  <details class="board-bulk-action">
+    <summary class="btn btn-secondary">Move to &#9662;</summary>
+    <div class="board-bulk-panel">
+      {% for b in buckets %}
+      <button type="button" class="chip" data-bulk-action="move" data-bulk-value="{{ b.id }}">{{ b.name }}</button>
+      {% endfor %}
+    </div>
+  </details>
+  <details class="board-bulk-action">
+    <summary class="btn btn-secondary">Set priority &#9662;</summary>
+    <div class="board-bulk-panel">
+      {% for p in priorities %}
+      <button type="button" class="chip priority-{{ p }}" data-bulk-action="priority" data-bulk-value="{{ p }}">{{ p | capitalize }}</button>
+      {% endfor %}
+    </div>
+  </details>
+  <details class="board-bulk-action">
+    <summary class="btn btn-secondary">Assign &#9662;</summary>
+    <div class="board-bulk-panel">
+      {# Type-to-autocomplete (static/assignee_picker.js), same box as the card
+         editor's strip and the card menu's Assign. #}
+      <div data-assignee-picker></div>
+    </div>
+  </details>
+  <form class="board-bulk-tag" data-bulk-tag-form>
+    <input type="text" placeholder="+ tag&hellip;" maxlength="32" aria-label="Add tag to selection" data-bulk-tag-input>
+  </form>
+  {% set done_bucket = buckets | selectattr('is_done') | first %}
+  {% if done_bucket %}
+  <button type="button" class="btn btn-secondary" data-bulk-action="move" data-bulk-value="{{ done_bucket.id }}">&#10003; Mark done</button>
+  {% endif %}
+  {# Same as the editor's Delete: the "archive" verb sets Note.archived,
+     which IS Trash (purged after 30 days). The first click arms it. #}
+  <button type="button" class="btn btn-danger" data-bulk-delete title="Move the selected cards to Trash (purged after 30 days)">Delete</button>
+  <button type="button" class="board-bulk-clear" data-bulk-clear>Clear</button>
+</div>

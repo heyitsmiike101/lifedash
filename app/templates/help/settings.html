@@ -1,0 +1,47 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_settings.html" %}
+{% endblock %}
+
+{% block connect %}
+<ul>
+  <li><strong>Hidden tags</strong> (This device) apply everywhere a tag list
+    is rendered on that device -- the wall, the sidebar badge count, search.</li>
+  <li><strong>API keys and Agents</strong> are how every other module's "Let
+    AI in" tab gets a credential and an identity to post as.</li>
+  <li><strong>Download everything</strong> bundles notes, posts, projects,
+    agents and key metadata (never plaintext keys) from every other
+    section into one zip.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p>Settings is where an agent's access comes FROM, not something an agent
+usually calls itself -- with one exception, a <strong>settings write</strong>
+needs an "admin key" (<code>w</code> on notes, bookmarks, posts, projects AND lists,
+since it changes context every resource reads):</p>
+<pre><code>curl -s $BASE/api/v1/settings/location
+curl -s -X PATCH $BASE/api/v1/settings/location \
+  -H "Authorization: Bearer $LIFEDASH_KEY" -H 'Content-Type: application/json' \
+  -d '{"lat": 40.75, "lon": -73.99, "label": "New York, NY"}'</code></pre>
+<p><strong>Auth in one line:</strong> a fresh install is open to everyone;
+making your first key in
+<a href="/settings#api-keys-panel">Settings &rarr; API keys</a> is what turns
+enforcement on, per-resource, per-scope (<code>r</code>/<code>w</code>/<code>rw</code>).
+Send it as <code>Authorization: Bearer ldk_...</code>. Missing/invalid is
+401; present but under-scoped is 403 naming what's missing.</p>
+<p><strong>Or use MCP:</strong> <code>lifedash_settings_get</code> is read-only,
+same as here -- a settings WRITE has no matching MCP tool, the same "admin
+key" gap the REST route above has. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Command palette, from any page</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close this drawer</td></tr>
+  </tbody>
+</table>
+{% endblock %}

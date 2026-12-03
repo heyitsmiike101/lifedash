@@ -1,0 +1,42 @@
+{# One menu-options row: drag handle, icon, the built-in name as a fixed
+   label, the custom-name input beside it, the (global) Show checkbox, and the
+   move arrows. Used both by settings.html's own render of the whole list and
+   by menu_panel_oob.html's in-place reply from move/rename/show -- one
+   definition so the two can't quietly drift into different markup.
+
+   `s.title` is always shown now, not just as a placeholder: a blank
+   custom-name input used to be the ONLY place the seeded name appeared, so
+   there was nowhere to read it once you'd typed something else in. The input
+   is purely the rename -- empty means "no rename" -- and the label next to it
+   is the fact that never changes. #}
+{% macro render(s, is_first, is_last) %}
+<div class="menu-order-row" draggable="true" data-slug="{{ s.slug }}">
+  <span class="menu-drag" aria-hidden="true" title="Drag to reorder">⠿</span>
+  <span class="nav-icon" data-icon="{{ s.icon }}"></span>
+  <span class="menu-order-default-name">{{ s.title }}</span>
+  <input type="text" class="menu-order-name" name="title" maxlength="128"
+         value="{{ s.custom_title or '' }}" placeholder="custom name (optional)"
+         hx-post="/ui/settings/menu/{{ s.slug }}/rename" hx-trigger="change"
+         hx-swap="none" aria-label="Custom name for {{ s.title }}" autocomplete="off">
+  {% if s.slug != 'settings' %}
+  <label class="menu-order-show">
+    <input type="checkbox" name="show" value="1"
+           {% if not s.hidden %}checked{% endif %}
+           hx-post="/ui/settings/menu/{{ s.slug }}/show" hx-trigger="change" hx-swap="none">
+    Show
+  </label>
+  <label class="menu-order-phone">
+    <input type="checkbox" name="pinned" value="1"
+           {% if s.mobile_pinned %}checked{% endif %}
+           hx-post="/ui/settings/menu/{{ s.slug }}/phone" hx-trigger="change" hx-swap="none">
+    On phone bar
+  </label>
+  {% endif %}
+  <button type="button" class="btn btn-secondary" {% if is_first %}disabled{% endif %}
+          hx-post="/ui/settings/menu/{{ s.slug }}/move" hx-vals='{"direction": "up"}'
+          hx-swap="none" title="Move up" aria-label="Move {{ s.title }} up">&uarr;</button>
+  <button type="button" class="btn btn-secondary" {% if is_last %}disabled{% endif %}
+          hx-post="/ui/settings/menu/{{ s.slug }}/move" hx-vals='{"direction": "down"}'
+          hx-swap="none" title="Move down" aria-label="Move {{ s.title }} down">&darr;</button>
+</div>
+{% endmacro %}

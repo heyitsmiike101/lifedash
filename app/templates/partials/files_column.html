@@ -1,0 +1,52 @@
+{# One folder as a column.
+
+   Desktop shows up to three of these side by side, so the path you took is
+   still on screen and a sibling is one click rather than a click and a back.
+   Mobile shows only the active one -- three columns on a 375px screen is three
+   columns nobody can read. That switch is pure CSS; the markup is identical. #}
+<div class="files-column{% if column.is_active %} is-active{% endif %}"
+     data-column-path="{{ column.path }}">
+
+  <div class="files-column-head">
+    <span class="files-column-name">{{ column.label }}</span>
+    <span class="files-column-count" data-column-count
+          data-total="{{ column.total }}">{{ column.total }}</span>
+  </div>
+
+  <div class="files-list" role="list">
+    {% for entry in column.entries %}
+    {% include "partials/files_row.html" %}
+    {% endfor %}
+
+    {% if column.truncated %}
+    <p class="files-truncated">
+      {{ column.truncated }} more not shown &mdash; this folder is too big to
+      list in one go. Filter above, or open it on the NAS directly.
+    </p>
+    {% endif %}
+
+    {# The shared empty-state component (see .empty-state in app.css) rather
+       than the bare "Empty" this used to say -- an empty folder you're
+       actively looking at is exactly where "upload something" or "make a
+       folder" belongs, and only the ACTIVE column gets those actions:
+       currentPath() (files.js) answers for the folder on screen, which for
+       an ancestor column is a DIFFERENT folder than the one this empty
+       state would be inviting you to add to. #}
+    {% if not column.entries %}
+    <div class="empty-state files-empty-column">
+      <span class="nav-icon empty-state-icon" data-icon="folder" aria-hidden="true"></span>
+      <p>This folder is empty.</p>
+      {% if column.is_active and not read_only %}
+      <div class="empty-state-action files-empty-actions">
+        <button type="button" class="btn btn-secondary" data-files-upload>Upload here</button>
+        <button type="button" class="btn btn-secondary" data-files-new-folder>New folder</button>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {# Shown by files.js when a filter matches nothing, so the column doesn't
+       just go blank and look broken. #}
+    <p class="files-no-match" hidden>Nothing matches that filter.</p>
+  </div>
+</div>

@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }}{% if archived_view %} · Trash{% elif shelf_view %} · Archive{% endif %} · Life Dash{% endblock %}
+{% block content %}
+<div class="page-header notes-page-header">
+  <h1>{{ section.display_title }}{% if archived_view %} · Trash{% elif shelf_view %} · Archive{% endif %}</h1>
+  {# A method="get" form is exempt from the no-real-forms rule (phase18), but
+     without an action htmx still has to win the race for Enter, or Enter
+     fires a real navigation before the "submit" trigger below runs -- htmx
+     preventDefault()s the submit it handles, which is enough since there's no
+     action to fall back to.
+     hx-get hits the lightweight wall partial rather than the full page, but
+     the route answers with an HX-Push-Url pointing at the canonical
+     /{{ section.slug }}?q=...&tag=... address (see _notes_response in
+     ui.py), so what lands in history -- and what a reload of it renders --
+     is identical to a real page load with the same filters; hx-push-url here
+     just tells htmx to honor that header instead of pushing the request URL
+     (which is /ui/notes/wall and not meant to be typed in).
+     "input changed" needs its own "from:" naming the box, not just "input" --
+     htmx's "changed" filter tracks lastValue on whichever element it attaches
+     the listener to, and with no "from:" that is the FORM (no `from:` means
+     `t=[a]` in htmx's own trigger code), which has no `.value` at all. Every
+     keystroke would then compare undefined to undefined, read as "unchanged",
+     and never fire -- htmx.trigger(form, 'input') proved exactly that stays
+     silent while htmx.trigger(form, 'submit') (unfiltered by "changed") goes
+     through. Naming the input with "from:" makes it the listening element
+     instead, so lastValue tracks what was actually typed. #}
+  <form class="section-search"
+        hx-get="/ui/notes/wall" hx-target="#notes-wall" hx-swap="outerHTML"
+        hx-push-url="true"
+        hx-trigger="input changed delay:250ms from:find input[name='q'], search from:find input[name='q'], submit">
+    <input type="search" name="q" value="{{ query or '' }}"
+           placeholder="Search every note…" aria-label="Search notes">
+    {% if active_tag %}<input type="hidden" name="tag" value="{{ active_tag }}">{% endif %}
+    {% if archived_view %}<input type="hidden" name="archived" value="1">{% endif %}
+    {% if shelf_view %}<input type="hidden" name="shelf" value="1">{% endif %}
+    <button type="submit" class="btn btn-secondary">Search</button>
+    {% if query or active_tag %}
+    <a class="btn btn-secondary"
+       href="/{{ section.slug }}{% if archived_view %}?archived=1{% elif shelf_view %}?shelf=1{% endif %}">Clear</a>
+    {% endif %}
+  </form>
+  {# Opens the library overlay defined in notes.js (openTemplatesLibrary) --
+     a plain button, not a link: there's no URL for "the library" to push,
+     the same way there's none for an open note's history panel. #}
+  <button type="button" class="btn btn-secondary" data-notes-templates-open>Templates</button>
+  {% if archived_view or shelf_view %}
+  <a class="btn btn-secondary" href="/{{ section.slug }}">&larr; Back to notes</a>
+  {% else %}
+  {# own archive, next to Trash -- not the same thing, see
+     Note.shelved's own docstring in models.py for why they're two links.
+     The count is its own span (id, not just inline text) so a write's OOB
+     tail (notes_badges_oob.html) can move it without a full navigation --
+     see _notes_response's own comment in ui.py. Empty at zero, never a
+     literal "0", same rule the sidebar's own badges use: a wall with
+     nothing shelved should read as "Archive", not "Archive (0)". #}
+  <a class="btn btn-secondary" href="/{{ section.slug }}?shelf=1">
+    Archive<span id="notes-shelved-count">{% if shelved_count %} ({{ shelved_count }}){% endif %}</span>
+  </a>
+  {% endif %}
+  {# The "?" became a menu (the owner's own request): Column options, then Trash,
+     then Help last -- see notes.js's own comment on this block for why it's
+     a hand-rolled menu (role="menu"/aria-expanded/arrow keys/Escape/click-
+     outside) rather than files.js's details/summary-based "more" button. Only
+     this page's "?" changes -- every other section keeps the plain
+     .help-btn (test_phase138_a11y_audit.py and the help-drawer tests cover
+     those; see test_phase169_notes_header.py for this page's own menu). #}
+  <div class="notes-menu" data-notes-menu>
+    <button type="button" class="notes-menu-btn" data-notes-menu-btn
+            aria-haspopup="menu" aria-expanded="false" aria-controls="notes-menu-list"
+            title="Notes menu" aria-label="Notes menu" id="notes-menu-btn">&#8943;</button>
+    <div class="notes-menu-list" id="notes-menu-list" role="menu"
+         aria-labelledby="notes-menu-btn" data-notes-menu-list hidden>
+      {% if not archived_view and not shelf_view %}
+      {# The 1/2/4 width picker, moved in here from its old spot beside the
+         search box -- same chips, same data-note-cols attributes notes.js
+         already reads from anywhere in the DOM, just relocated. #}
+      <div class="notes-menu-section" role="presentation">
+        <span class="note-colpicker-label" id="notes-menu-cols-label">Column options</span>
+        <div class="note-colpicker" role="group" aria-labelledby="notes-menu-cols-label">
+          <button type="button" class="chip" role="menuitem" tabindex="-1" data-note-cols="1">1</button>
+          <button type="button" class="chip" role="menuitem" tabindex="-1" data-note-cols="2">2</button>
+          <button type="button" class="chip" role="menuitem" tabindex="-1" data-note-cols="4">4</button>
+        </div>
+      </div>
+      {# Same count-as-a-span treatment as Archive above, and the same OOB
+         partial carries this id too -- see notes_badges_oob.html. #}
+      <a class="notes-menu-item" role="menuitem" tabindex="-1"
+         href="/{{ section.slug }}?archived=1">
+        Trash<span id="notes-archived-count">{% if archived_count %} ({{ archived_count }}){% endif %}</span>
+      </a>
+      {% endif %}
+      <button type="button" class="notes-menu-item" role="menuitem" tabindex="-1"
+              data-help-open aria-label="Help for this page"
+              hx-get="/ui/help/{{ section.slug }}"
+              hx-target="#help-drawer-root" hx-swap="innerHTML">Help</button>
+    </div>
+  </div>
+</div>
+
+{% include "partials/notes_body.html" %}
+
+{# Sibling of #notes-wall, not inside it -- a write re-renders notes_body.html
+   and swaps #notes-wall's outerHTML, and this has to survive that untouched
+   or an open note (mid-autosave) would vanish under its own edit. #}
+<div id="note-modal">
+  {# Server-rendered when the page was asked for a note by id. Otherwise empty,
+     and filled by the htmx POST a tile click makes. Either way notes.js finds
+     the same markup and wires it the same. #}
+  {% if open_note %}
+    {% with note = open_note %}{% include "partials/note_editor_modal.html" %}{% endwith %}
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+  {# The editor, and the order matters: notes.js reads window.lifedashSerialize
+     and window.lifedashPasteMarkdown at load. #}
+  <script src="/static/uploads.js?v={{ static_version }}"></script>
+  <script src="/static/notes_serialize.js?v={{ static_version }}"></script>
+  <script src="/static/paste_markdown.js?v={{ static_version }}"></script>
+  {# fileview.js is the Preview/Edit overlay an attachment chip's right-click
+     menu opens -- shared with files.js on /files, so it lives in its own
+     file rather than inside notes.js. notes.js reads
+     window.lifedash.TEXT_ATTACHMENT_EXT and window.lifedashFileView off it,
+     both only inside an event handler, so load order relative to notes.js
+     itself is not load-bearing the way notes_serialize.js's is -- placed
+     here anyway, next to the other small helpers this page's editor leans
+     on. #}
+  <script src="/static/fileview.js?v={{ static_version }}"></script>
+  {# The wall's own drag-to-reorder ("My order") runs on SortableJS now --
+     same library /projects already loads for its board drag, before
+     notes.js since notes.js's own reorder wiring reads window.Sortable at
+     load. #}
+  <script src="/static/vendor/sortable.min.js?v={{ static_version }}"></script>
+  <script src="/static/notes.js?v={{ static_version }}"></script>
+  <script src="/static/highlight.js?v={{ static_version }}"></script>
+  <script src="/static/notes_sync.js?v={{ static_version }}"></script>
+  {# Live co-editing. After notes.js: it reads panel.dataset.collab and the
+     lifedash:collab-dirty/lifedash:collab-conflict wiring notes.js's own
+     wireModal sets up, and after notes_sync.js so its wall-badge repaint on
+     htmx:afterSettle is registered before this one starts sending anything
+     for a poll to report. #}
+  <script src="/static/collab.js?v={{ static_version }}"></script>
+{% endblock %}

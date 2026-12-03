@@ -1,0 +1,105 @@
+{# The homepage's one search box, fanned out into up to three groups so a hit
+   still says which page it came from -- a flat list mixing a note snippet, a
+   post snippet and a bookmark URL would read as one undifferentiated pile.
+   A group with nothing in it is omitted rather than shown empty, the same
+   rule the Bookmarks wall follows for a collapsed category with no matches.
+
+   Every value below is user- or agent-written text passed straight through
+   Jinja's autoescape -- q included. Nothing here is ever `| safe`.
+
+   BRIEF_10I item 2: the four group headings are h2, not h3 -- this fragment
+   is injected into the homepage search panel, whose nearest heading above
+   it is the page's own h1, so an h3 here skipped a level. #}
+{% if not notes and not posts and not bookmarks and not files and not lists %}
+<div class="gs-empty">Nothing matches &ldquo;{{ q }}&rdquo;.</div>
+{% else %}
+
+{% if notes %}
+<div class="gs-group">
+  <h2>Notes</h2>
+  {% for n in notes %}
+  <a class="gs-hit" href="/notes?note={{ n.id }}">
+    <span class="gs-hit-text">{{ n.title or n.snippet or 'Untitled' }}</span>
+    {# Off the wall, but never off this box -- "always in search".
+       A plain chip, not new CSS: this is the same pill class used everywhere
+       else a small marker is needed. #}
+    {% if n.shelved %}<span class="chip">Archived</span>{% endif %}
+    <span class="gs-id">#{{ n.id }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if posts %}
+<div class="gs-group">
+  <h2>Posts</h2>
+  {% for p in posts %}
+  {# `href` covers both shapes: a root's own permalink, or a reply's own
+     anchor inside its thread (`/posts?post=<root>#post-<reply>`) -- see
+     ui.py::ui_global_search's own post_hits comment. #}
+  <a class="gs-hit" href="{{ p.href }}">
+    <span class="gs-hit-text">{{ p.title or p.snippet or 'Untitled' }}</span>
+    {% if p.source %}<span class="gs-id">{{ p.source }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if files %}
+<div class="gs-group">
+  <h2>Files</h2>
+  {% for f in files %}
+  <a class="gs-hit" href="/files?path={{ f.path | urlencode }}">
+    <span class="gs-hit-text">{{ f.name }}</span>
+    {% if f.is_dir %}<span class="gs-id">folder</span>{% endif %}
+  </a>
+  {% endfor %}
+  {% if files_truncated %}
+  <a class="gs-hit gs-hit-more" href="/files?q={{ q | urlencode }}">&hellip;more in Files &rarr;</a>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if lists %}
+<div class="gs-group">
+  <h2>Lists</h2>
+  {% for row in lists %}
+  {# A board hit (board_name is None) shows just its own name; an item hit
+     names the board it lives on too -- neither has a page anchor of its
+     own, so both land on the board itself, same "the board is the
+     destination" rule list_tile.html follows for a plain grid tile. #}
+  <a class="gs-hit" href="/lists?board={{ row.board_id }}">
+    <span class="gs-hit-text">{{ row.title }}</span>
+    {% if row.board_name %}<span class="gs-id">{{ row.board_name }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if bookmarks %}
+<div class="gs-group">
+  <h2>Bookmarks</h2>
+  {% for b in bookmarks %}
+  {% if b.url %}
+  {# rel=noopener: same reason bookmark_tile.html carries it -- a page opened
+     with target=_blank can otherwise reach back through window.opener. #}
+  <a class="gs-hit" href="{{ b.url }}" target="_blank" rel="noopener noreferrer"
+     title="{{ b.name }} — {{ b.url }}">
+    <span class="gs-hit-text">{{ b.name }}</span>
+    <span class="gs-id">{{ b.hostname }}</span>
+  </a>
+  {% else %}
+  {# Not a link, so not an <a> -- bookmarks.js's copy handler is a delegated
+     document-level listener keyed off [data-bm-copy], so a button dropped in
+     here by an htmx swap is already wired; nothing here has to re-bind it. #}
+  <button type="button" class="gs-hit gs-hit-copy" data-bm-copy="{{ b.info }}"
+          title="Copy {{ b.info }}">
+    <span class="gs-hit-text">{{ b.name }}</span>
+    <span class="gs-id">{{ b.info }}</span>
+  </button>
+  {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+
+{% endif %}

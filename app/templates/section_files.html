@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ section.title }} · Life Dash{% endblock %}
+{% block content %}
+<div class="page-header">
+  <h1>{{ section.display_title }}</h1>
+  {# Moved here from files-bar (inside the swapped pane) so a sort click, a
+     move, or any other #files-pane swap can never wipe out what's typed --
+     this box now survives every one of them untouched. It still filters the
+     CURRENT folder's rows: static/files.js binds to it once at the page
+     level (it lives outside #files-root) and re-applies the same term to
+     whatever pane is on screen after every swap. Files-page-only: nothing
+     else extends this template. #}
+  <div class="files-search">
+    <input type="search" data-files-filter placeholder="Filter this folder"
+           aria-label="Filter this folder" autocomplete="off" spellcheck="false">
+    <span class="files-result-count" data-files-count hidden></span>
+  </div>
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/{{ section.slug }}"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+
+{# The pane is swapped whole on every navigation and every write. The shortcut
+   bar lives INSIDE it because pinning the current folder changes both the bar
+   and the pin button in the toolbar, and two fragments agreeing is harder to
+   guarantee than one block rendered once. #}
+<div id="files-root" data-files-root>
+  {% include "partials/files_pane.html" %}
+</div>
+
+{# Sibling of the pane, so a prompt survives the swap that answering it causes. #}
+<div id="files-modal"></div>
+{% endblock %}
+
+{% block page_scripts %}
+  {# files.js shares the upload queue with the note editor. #}
+  <script src="/static/uploads.js?v={{ static_version }}"></script>
+  {# fileview.js (the Preview/Edit overlay, shared with notes.js's attachment
+     chips) reads window.lifedashHighlight at open time, and files.js reads
+     window.lifedash.TEXT_ATTACHMENT_EXT off fileview.js when it builds a
+     row's context menu -- both scripts have to be in place before files.js
+     runs. #}
+  <script src="/static/highlight.js?v={{ static_version }}"></script>
+  <script src="/static/fileview.js?v={{ static_version }}"></script>
+  <script src="/static/files.js?v={{ static_version }}"></script>
+{% endblock %}

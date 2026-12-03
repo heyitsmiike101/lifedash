@@ -1,0 +1,39 @@
+{# One todo section (or the sectionless "no section" scope when entry.section
+   is None). Top-level items share ONE SortableJS group across every section
+   on the board (dragging an item into another section's list is how it
+   changes section -- same "group per board" shape projects.js's own board
+   columns use), children of a given item are their own nested list. #}
+<div class="list-section" data-list-section-block="{{ entry.section.id if entry.section else '' }}">
+  {% if entry.section %}
+  <div class="list-section-head">
+    <input type="text" class="list-section-name" name="name"
+           data-list-section-rename="{{ entry.section.id }}"
+           value="{{ entry.section.name }}" autocomplete="off" aria-label="Section name"
+           hx-post="/ui/lists/sections/{{ entry.section.id }}/rename"
+           hx-trigger="change" hx-target="#list-board" hx-swap="outerHTML"
+           hx-include="this">
+    {# No hx-post here on purpose -- unlike a rename, deleting a section is a
+       destructive, unconfirmed single click otherwise (audit finding
+       b-P2). lists.js's wireSectionDeletePopover intercepts the click and
+       opens the one shared list-section-delete-popover (below) instead,
+       which confirms and offers "move items to another section" before
+       posting the same route itself. #}
+    <button type="button" class="list-section-delete" data-list-section-delete="{{ entry.section.id }}"
+            data-list-section-delete-name="{{ entry.section.name }}"
+            data-list-section-delete-url="/ui/lists/sections/{{ entry.section.id }}/delete"
+            aria-label="Delete section {{ entry.section.name }}">&times;</button>
+  </div>
+  {% endif %}
+  <ul class="list-item-list" data-list-sortable
+      data-list-scope="top" data-list-section="{{ entry.section.id if entry.section else '' }}">
+    {# entry['items'], NOT entry.items -- entry is a plain dict, and Jinja's
+       attribute lookup tries getattr() first, which finds dict.items() (the
+       BUILT-IN METHOD) before ever trying a bracket lookup. #}
+    {% for row in entry['items'] %}
+      {% set item = row.item %}
+      {% set is_child = false %}
+      {% set children = row.children %}
+      {% include "partials/list_item_row.html" %}
+    {% endfor %}
+  </ul>
+</div>

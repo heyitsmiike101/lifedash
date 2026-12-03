@@ -1,0 +1,95 @@
+{# Current conditions as the page's anchor. Everything a person checks in the
+   first two seconds -- what it is, what it feels like, what today's range is --
+   sits above the fold, and the supporting numbers become pills rather than a
+   sentence, so they can be scanned in any order. #}
+{% import "partials/location_hint.html" as loc %}
+{% set forecast = weather.daily_forecast %}
+{% if forecast and forecast.available and forecast.current %}
+{% set c = forecast.current %}
+{% set today = forecast.days[0] if forecast.days else none %}
+<section class="wx-hero{% if c.is_daytime is defined and not c.is_daytime %} is-night{% endif %}">
+  <div class="wx-hero-main">
+    <div class="wx-hero-icon">{{ c.short | weather_icon }}</div>
+    <div class="wx-hero-temp">
+      {{ c.temp }}<span class="wx-deg">&deg;</span>
+    </div>
+    <div class="wx-hero-meta">
+      {# home_location_state (slice 10F) tells "nobody has ever set a
+         location" apart from "a location is set but nobody named it" --
+         printing either placeholder as though it were a place name reads as
+         a bug ("is 'Set your location in Settings' a town?"), so both
+         become a hint instead, but only when there's no `viewing` override:
+         a basin-only or storm-cone view still names itself regardless of
+         whether home has ever been set. #}
+      {% if viewing %}
+      <div class="wx-hero-place">{{ viewing.label.split(',')[0] }}</div>
+      {% elif home_location_state != "named" %}
+      <div class="wx-hero-place wx-hero-place-unset">
+        {{ loc.hint(home_location_state) }}
+      </div>
+      {% else %}
+      <div class="wx-hero-place">{{ home_label }}</div>
+      {% endif %}
+      {# Humidity sits right after the condition text, not down in the pill
+         row next to Wind -- the two were reading as one crowded number on a
+         narrow phone width, since "71%" and the wind arrow + speed had
+         nothing but a pill border between them. Pairing it with the
+         condition instead reads as "Partly Cloudy · 71% humidity", one idea,
+         and leaves Wind with pills on both sides in the row below. #}
+      <div class="wx-hero-cond">
+        {{ c.short }}{% if c.humidity is not none %} <span class="wx-hero-humidity">&middot; {{ c.humidity }}% humidity</span>{% endif %}
+      </div>
+      {% if c.feels_like is not none and c.temp is not none and c.feels_like != c.temp %}
+      {% set wx_delta = c.feels_like - c.temp %}
+      <div class="wx-hero-feels">
+        Feels like {{ c.feels_like }}&deg;
+        {%- if wx_delta > 5 %} &mdash; {{ wx_delta }}&deg; warmer than the air{% endif -%}
+      </div>
+      {% endif %}
+    </div>
+    {# today.high stays populated all day -- weather.py's _remember_todays_high
+       carries the last real value forward once NWS drops the daytime period
+       from the live feed, so this keeps showing the actual high rather than
+       falling back to tonight's low. The elif below only fires on a genuine
+       gap (a day with no high ever recorded, e.g. right after first boot). #}
+    {% if today and today.high is not none %}
+    <div class="wx-hero-range">
+      <div class="wx-hero-range-hi">{{ today.high }}&deg;</div>
+      <div class="wx-hero-range-label">today</div>
+      <div class="wx-hero-range-lo">{{ today.low if today.low is not none else '--' }}&deg;</div>
+    </div>
+    {% elif today and today.low is not none %}
+    <div class="wx-hero-range">
+      <div class="wx-hero-range-label">tonight</div>
+      <div class="wx-hero-range-hi">{{ today.low }}&deg;</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="wx-pills">
+    {# Bracket notation: "pop" is a real dict method, so dot access returns the
+       bound method instead of the value. #}
+    {% if c['pop'] is not none %}
+    <div class="wx-pill"><span class="wx-pill-k">Rain</span><span class="wx-pill-v">{{ c['pop'] }}%</span></div>
+    {% endif %}
+    {% if c.wind_mph is not none %}
+    <div class="wx-pill">
+      <span class="wx-pill-k">Wind</span>
+      <span class="wx-pill-v">
+        {% if c.wind_deg is not none %}<span class="wx-arrow" style="--deg: {{ c.wind_deg }}deg" title="blowing toward"></span>{% endif %}
+        {{ c.wind_mph }} <small>mph {{ c.wind_direction }}</small>
+      </span>
+    </div>
+    {% endif %}
+    {% set sun = forecast.sun %}
+    {% if sun and sun.sunrise %}
+    <div class="wx-pill"><span class="wx-pill-k">Sunrise</span><span class="wx-pill-v">{{ sun.sunrise }}</span></div>
+    <div class="wx-pill"><span class="wx-pill-k">Sunset</span><span class="wx-pill-v">{{ sun.sunset }}</span></div>
+    {% endif %}
+    {% if sun and sun.uv_max is not none %}
+    <div class="wx-pill"><span class="wx-pill-k">UV peak</span><span class="wx-pill-v">{{ sun.uv_max | round | int }}</span></div>
+    {% endif %}
+    {% if forecast.stale %}<div class="wx-pill is-stale"><span class="wx-pill-v">cached</span></div>{% endif %}
+  </div>
+</section>
+{% endif %}

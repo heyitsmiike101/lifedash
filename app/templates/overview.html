@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% import "partials/bookmark_tile.html" as bm %}
+{% block title %}Life Dash{% endblock %}
+{% block content %}
+{# The homepage. Two columns: a scrollable feed of everything you work in
+   (notes, posts, projects, lists -- one row each, in the order you last opened
+   them) takes the left two thirds; weather and starred bookmarks take the
+   right third. On a phone they stack: weather, the feed, then bookmarks (the
+   page scrolls, the feed does not scroll on its own).
+
+   Not in the sidebar -- the title at the top left is the way back, the way it
+   is on every site. Files and the old Today card are not on it. #}
+<div class="page-header">
+  <h1>Life Dash</h1>
+  <button type="button" class="help-btn" data-help-open
+          aria-label="Help for this page" hx-get="/ui/help/home"
+          hx-target="#help-drawer-root" hx-swap="innerHTML">?</button>
+</div>
+
+{# htmx-native, so the homepage needs no new script for it: `input changed
+   delay:250ms` is a debounce with no JS to write, and the extra `search`
+   trigger fires when the box's native × clear button is pressed, which is a
+   `search` event but never an `input` one -- without it, clearing the box
+   would leave the last results sitting there. #}
+<div class="home-search">
+  <input type="search" name="q" placeholder="Search notes, posts, bookmarks"
+         autocomplete="off"
+         hx-get="/ui/search" hx-trigger="input changed delay:250ms, search"
+         hx-target="#global-search-results" hx-swap="innerHTML">
+  <div id="global-search-results"></div>
+</div>
+
+<div class="home-layout">
+  {# DOM order is the phone's stacking order for weather and the feed; the
+     bookmarks aside is placed last on a phone by the grid (see .home-layout
+     in app.css) and sits under the weather on desktop. #}
+  <div class="home-side home-side-top">
+    {% if sections.weather %}{% include "partials/home_weather_card.html" %}{% endif %}
+  </div>
+
+  {# The scroll container is this section, never the poller inside it: the
+     poll swaps the poller's innerHTML, which leaves scrollTop where it was. #}
+  <section class="home-feed" aria-label="Recent">
+    <div id="home-feed-rows" hx-get="/ui/home/feed" hx-trigger="every 60s" hx-swap="innerHTML">
+      {% include "partials/home_feed.html" %}
+    </div>
+  </section>
+
+  <div class="home-side home-side-bottom">
+    {% if sections.bookmarks %}
+    <section class="home-card">
+      <h2 class="home-card-head">
+        <a href="/bookmarks">{{ sections.bookmarks.display_title if sections.bookmarks else 'Bookmarks' }}</a>
+        <span class="home-card-head-actions">
+          <a class="home-card-open" href="/bookmarks">Open &rarr;</a>
+        </span>
+      </h2>
+      {% if starred_bookmarks %}
+      {# The same tile the Bookmarks page draws, from one definition, so the two
+         cannot drift. No star control here: this card IS the starred ones, and a
+         button that empties the thing you are looking at belongs where the
+         decision is made. #}
+      <div class="bm-grid home-bm">
+        {% for b in starred_bookmarks %}{{ bm.tile(b, show_star=False) }}{% endfor %}
+      </div>
+      {% else %}
+      <p class="home-empty">Star a bookmark and it shows up here.</p>
+      {% endif %}
+      {% if recent_bookmarks_count %}
+      <a class="home-bm-recent" href="/bookmarks">{{ recent_bookmarks_count }} added this week</a>
+      {% endif %}
+    </section>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block page_scripts %}
+  {# Bookmark tiles on this page include an info tile that copies when clicked
+     (bookmarks.js). The feed is plain links -- no editor, no highlighting. #}
+  <script src="/static/bookmarks.js?v={{ static_version }}"></script>
+{% endblock %}

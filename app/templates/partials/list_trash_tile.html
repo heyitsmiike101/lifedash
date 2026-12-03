@@ -1,0 +1,22 @@
+{# One trashed board's row in the Trash view. Not a link into the board like
+   list_tile.html -- a trashed board isn't meant to be opened and edited, only
+   put back (Restore, no confirm -- reversible) or gone for good ("Delete
+   forever", confirmed by list_trash_delete_popover.html rather than
+   window.confirm, since that native dialog is reserved for nothing in this
+   app -- see lists.js's own comment on the section-delete popover it's
+   modelled on). #}
+<div class="list-tile{% if t.board.color %} list-tile-{{ t.board.color }}{% endif %}"
+     data-list-trash-tile="{{ t.board.id }}">
+  <span class="list-tile-name">{{ t.board.name }}</span>
+  <span class="list-tile-meta">
+    <span class="list-tile-kind">{{ 'Shopping' if t.board.kind == 'shopping' else 'To-do' }}</span>
+    <span class="list-tile-count">{{ t.open_count }}/{{ t.total_count }}</span>
+  </span>
+  <span class="list-trash-actions">
+    <button type="button" class="btn btn-secondary"
+            hx-post="/ui/lists/{{ t.board.id }}/untrash" hx-swap="none">Restore</button>
+    <button type="button" class="btn btn-danger" data-list-forget-go
+            data-list-forget-url="/ui/lists/{{ t.board.id }}/forget"
+            data-list-forget-name="{{ t.board.name }}">Delete forever</button>
+  </span>
+</div>

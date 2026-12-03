@@ -1,0 +1,76 @@
+{# The Recent detour: the ~20 most recently modified FILES under one folder's
+   subtree, newest first, each showing where it actually lives so a click on
+   the file downloads it and a click on its folder navigates there. A detour
+   rather than a sort mode of the normal columns -- it can span every folder
+   below this one, which "the current column, differently ordered" never
+   could -- so it swaps the whole #files-pane the same way navigation does,
+   and "Back to browse" undoes that swap instead of toggling a flag.
+
+   nas.find_recent() is a BOUNDED walk (see its docstring for the two budgets),
+   so `truncated` here is a real possibility on a big share, never an edge
+   case to skip handling -- the repo rule is that a cap is admitted, not
+   hidden behind a result that merely looks complete. #}
+{% set host_q = ('&host=' ~ (host | urlencode)) if host else '' %}
+<div class="files-pane" id="files-pane" data-path="{{ path }}" data-host="{{ host or '' }}">
+
+{% if not configured %}
+<div class="empty-state empty-state-lg">
+  <span class="nav-icon empty-state-icon" data-icon="folder" aria-hidden="true"></span>
+  <strong>No NAS set up yet.</strong>
+  <p>Add the host, share and credentials in <a href="/settings#fileshare">Settings</a> and this
+     page will browse it.</p>
+  <a class="btn btn-primary empty-state-action" href="/settings#fileshare">Add a fileshare in Settings</a>
+</div>
+{% else %}
+
+<div class="files-bar">
+  <a class="btn btn-secondary" data-files-back
+     href="/files?path={{ path | urlencode }}{{ host_q }}"
+     hx-get="/ui/files/list?path={{ path | urlencode }}{{ host_q }}"
+     hx-target="#files-pane" hx-swap="outerHTML"
+     hx-push-url="/files?path={{ path | urlencode }}{{ host_q }}"
+     title="Back to the folder listing">&#8592; Back to browse</a>
+  <span class="files-recent-title">Recent in {{ crumbs[-1].label }}</span>
+</div>
+
+{% if error %}
+<div class="settings-error">{{ error }}</div>
+{% else %}
+
+{% if truncated %}
+{# Honest, not silent: "no silent caps" is a repo-wide rule, not just a files.py
+   one -- see CLAUDE.md. `examined` is nas.find_recent's own count of entries
+   it actually looked at before a budget stopped it. #}
+<p class="files-recent-note">
+  Searched the first {{ examined }} entries &mdash; deeper files may be missing.
+</p>
+{% endif %}
+
+<div class="files-recent-list">
+  {% for row in rows %}
+  {% set entry = row.entry %}
+  <div class="files-recent-row">
+    <a class="file-entry" href="/ui/files/download?path={{ entry.rel_path | urlencode }}{{ host_q }}">
+      <span class="file-icon" aria-hidden="true">{{ '🗜️' if entry.is_zip else '📄' }}</span>
+      <span class="file-name">{{ entry.name }}</span>
+      <span class="file-meta">
+        {% if entry.size is not none %}<span class="file-size">{{ entry.size | filesize }}</span>{% endif %}
+        {% if entry.modified %}<span class="file-when">{{ entry.modified | file_date }}</span>{% endif %}
+      </span>
+    </a>
+    <a class="files-recent-parent" title="Open the folder this is in"
+       href="/files?path={{ row.parent | urlencode }}{{ host_q }}"
+       hx-get="/ui/files/list?path={{ row.parent | urlencode }}{{ host_q }}"
+       hx-target="#files-pane" hx-swap="outerHTML"
+       hx-push-url="/files?path={{ row.parent | urlencode }}{{ host_q }}">{{ row.parent_label }}</a>
+  </div>
+  {% endfor %}
+
+  {% if not rows %}
+  <p class="files-empty-column">No recently modified files under this folder.</p>
+  {% endif %}
+</div>
+
+{% endif %}
+{% endif %}
+</div>

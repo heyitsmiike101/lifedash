@@ -1,0 +1,10 @@
+{# Re-emits every section's badge as an OOB swap. htmx matches by id and only
+   updates elements that exist on the current page, so this is safe to return
+   regardless of which page triggered the mark-seen action. #}
+{% for s in nav_sections %}
+{% set count = badges.get(s.slug, 0) %}
+<span id="sidebar-badge-{{ s.slug }}" hx-swap-oob="true" class="badge{% if not count %} badge-empty{% endif %}">{{ count if count else '' }}</span>
+{% endfor %}
+{% if marked is defined %}
+<div id="toast-root" hx-swap-oob="true"><div class="toast">Marked {{ marked }} as seen</div></div>
+{% endif %}

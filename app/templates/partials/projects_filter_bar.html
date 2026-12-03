@@ -1,0 +1,144 @@
+{# Slice 9A's filter bar -- Board and List share this one row, above the
+   columns/table (see partials/projects_body.html). Same shape as the feed's
+   own "Filter ▾" disclosure (posts_body.html): a native <details>, active
+   filters as removable chips beside it, one plain GET link per chip so the
+   whole bar works with no JavaScript, is bookmarkable, and survives the
+   back button. The bar re-renders with everything else on every write (a
+   drag, a bulk move) because it's included from #projects-body itself.
+
+   `qs(exclude)` builds the OTHER four params' querystring for a link that's
+   about to change `exclude` -- every chip carries every OTHER active filter
+   along, never a bare link back to "just this one changed, everything else
+   reset" (same rule post_toolbar's own chips follow in posts_body.html). #}
+{% macro qs(exclude) %}{% if filters.assignee and exclude != 'assignee' %}&assignee={{ filters.assignee | urlencode }}{% endif %}{% if filters.priority and exclude != 'priority' %}&priority={{ filters.priority }}{% endif %}{% if filters.tag and exclude != 'tag' %}&tag={{ filters.tag | urlencode }}{% endif %}{% if filters.due and exclude != 'due' %}&due_status={{ filters.due }}{% endif %}{% if filters.q and exclude != 'q' %}&q={{ filters.q | urlencode }}{% endif %}{% endmacro %}
+{% set base = '?project=' ~ project.id ~ '&view=' ~ view %}
+
+{# Slice 9H: the guts of the Filter disclosure's own panel, pulled out into a
+   macro so it can be rendered a second time inside the phone-only "View
+   options" sheet below without the two ever being able to disagree about
+   what's active -- both calls read the same `filters`/`filter_assignees`/
+   etc. context, there is just no second query behind either of them. #}
+{% macro filter_sections() %}
+{% if filter_assignees %}
+<div class="board-filter-section board-filter-scroll">
+  <span class="board-filter-label">Assignee</span>
+  {% for a in filter_assignees %}
+  <a class="chip{% if filters.assignee == a %} is-active{% endif %}"
+     href="{{ base }}{{ qs('assignee') }}{% if filters.assignee != a %}&assignee={{ a | urlencode }}{% endif %}">@{{ a }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+<div class="board-filter-section">
+  <span class="board-filter-label">Priority</span>
+  {% for p in priorities if p != "none" %}
+  <a class="chip{% if filters.priority == p %} is-active{% endif %}"
+     href="{{ base }}{{ qs('priority') }}{% if filters.priority != p %}&priority={{ p }}{% endif %}">{{ p | capitalize }}</a>
+  {% endfor %}
+</div>
+{% if filter_tags %}
+<div class="board-filter-section board-filter-scroll">
+  <span class="board-filter-label">Tags</span>
+  {% for t in filter_tags %}
+  <a class="chip{% if filters.tag == t %} is-active{% endif %}"
+     href="{{ base }}{{ qs('tag') }}{% if filters.tag != t %}&tag={{ t | urlencode }}{% endif %}">#{{ t }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+<div class="board-filter-section">
+  <span class="board-filter-label">Due</span>
+  {% for value, label in (('today', 'Today'), ('overdue', 'Overdue'), ('week', 'This week'), ('none', 'No date')) %}
+  <a class="chip{% if filters.due == value %} is-active{% endif %}"
+     href="{{ base }}{{ qs('due') }}{% if filters.due != value %}&due_status={{ value }}{% endif %}">{{ label }}</a>
+  {% endfor %}
+</div>
+<form class="board-filter-search" method="get" action="/projects">
+  <input type="hidden" name="project" value="{{ project.id }}">
+  <input type="hidden" name="view" value="{{ view }}">
+  {% if filters.assignee %}<input type="hidden" name="assignee" value="{{ filters.assignee }}">{% endif %}
+  {% if filters.priority %}<input type="hidden" name="priority" value="{{ filters.priority }}">{% endif %}
+  {% if filters.tag %}<input type="hidden" name="tag" value="{{ filters.tag }}">{% endif %}
+  {% if filters.due %}<input type="hidden" name="due_status" value="{{ filters.due }}">{% endif %}
+  <input type="search" name="q" value="{{ filters.q or '' }}" placeholder="Title contains&hellip;" aria-label="Filter by title">
+  <button type="submit" class="btn btn-secondary">Go</button>
+</form>
+{% endmacro %}
+
+{# Group by + density -- board-only (list has neither), same reason as the
+   `{% if view == "board" %}` guard the original inline markup carried. #}
+{% macro group_and_density() %}
+{% if view == "board" %}
+<div class="board-group-toggle" role="group" aria-label="Group by">
+  <span class="board-group-label">Group by</span>
+  {% for value, label in (('none', 'None'), ('priority', 'Priority'), ('assignee', 'Assignee'), ('tag', 'Tag')) %}
+  <a class="chip{% if board_group == value %} is-active{% endif %}" href="{{ base }}{{ qs('') }}&group={{ value }}">{{ label }}</a>
+  {% endfor %}
+</div>
+<div class="board-density-toggle" role="group" aria-label="Card density" data-density-toggle>
+  <button type="button" class="chip{% if board_density == 'comfortable' %} is-active{% endif %}" data-density-btn="comfortable">Comfortable</button>
+  <button type="button" class="chip{% if board_density == 'compact' %} is-active{% endif %}" data-density-btn="compact">Compact</button>
+</div>
+{% endif %}
+{% endmacro %}
+<div class="board-filter-bar">
+  {% if filters %}
+  <div class="board-filter-active">
+    {% if filters.assignee %}<a class="chip is-active board-filter-chip" href="{{ base }}{{ qs('assignee') }}">@{{ filters.assignee }} &times;</a>{% endif %}
+    {% if filters.priority %}<a class="chip is-active board-filter-chip" href="{{ base }}{{ qs('priority') }}">{{ filters.priority | capitalize }} &times;</a>{% endif %}
+    {% if filters.tag %}<a class="chip is-active board-filter-chip" href="{{ base }}{{ qs('tag') }}">#{{ filters.tag }} &times;</a>{% endif %}
+    {% if filters.due %}<a class="chip is-active board-filter-chip" href="{{ base }}{{ qs('due') }}">{{ {'today': 'Today', 'overdue': 'Overdue', 'week': 'This week', 'none': 'No date'}.get(filters.due, filters.due) }} &times;</a>{% endif %}
+    {% if filters.q %}<a class="chip is-active board-filter-chip" href="{{ base }}{{ qs('q') }}">&ldquo;{{ filters.q }}&rdquo; &times;</a>{% endif %}
+    <a class="board-filter-clear" href="{{ base }}&assignee=&priority=&tag=&due_status=&q=">Clear</a>
+  </div>
+  {% endif %}
+
+  {# Desktop: Filter as its own disclosure, Group by/Density inline beside
+     it -- unchanged from slice 9A. Hidden below 700px in favour of the one
+     "View options" sheet after it (app.css's own narrow/phone media query),
+     which renders these SAME macros again rather than a second definition
+     of what's in them. #}
+  <details class="board-filter">
+    <summary class="board-filter-btn">Filter &#9662;</summary>
+    <div class="board-filter-panel">{{ filter_sections() }}</div>
+  </details>
+  {{ group_and_density() }}
+
+  {# Phone: Filter, Group by and Density collapse behind one "View options"
+     button that opens a bottom sheet with all three -- see BRIEF_9H's own
+     "never three separate rows of controls" finding. The active-filter
+     chips above stay outside this disclosure and keep rendering inline
+     either way, so what's already narrowed is visible without opening
+     anything. #}
+  <details class="view-options-sheet">
+    <summary class="board-filter-btn view-options-btn">View options &#9662;</summary>
+    {# See projects_body.html's ⋮ menu for why a bottom sheet needs its own
+       scrim and Done: it covers the button that opened it. #}
+    <div class="sheet-scrim" data-sheet-close aria-hidden="true"></div>
+    <div class="view-options-panel">
+      <div class="sheet-head">
+        <span class="sheet-title">View options</span>
+        <button type="button" class="btn btn-secondary sheet-done" data-sheet-close>Done</button>
+      </div>
+      <div class="view-options-group">
+        <span class="board-filter-label">Filter</span>
+        {{ filter_sections() }}
+      </div>
+      {{ group_and_density() }}
+    </div>
+  </details>
+
+  {# Phone column indicator -- one pill per bucket with its count, sharing
+     this row with "View options" so the two together cost one row, not two,
+     above the first card (moved here from projects_board.html; see that
+     file's comment). Hidden on desktop by app.css; projects.js wires the
+     tap-to-jump and keeps aria-pressed in sync with the column in view. #}
+  {% if view == "board" %}
+  <div class="board-col-indicator" role="group" aria-label="Jump to column">
+    {% for col in board %}
+    <button type="button" class="board-col-indicator-pill" data-indicator-bucket="{{ col.bucket.id }}"
+            aria-pressed="{{ 'true' if loop.first else 'false' }}">
+      {{ col.bucket.name }} {{ col['items'] | length }}
+    </button>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>

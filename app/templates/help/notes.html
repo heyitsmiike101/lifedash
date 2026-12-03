@@ -1,0 +1,63 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_notes.html" %}
+{% endblock %}
+
+{% block connect %}
+<ul>
+  <li><strong>#refs</strong> -- typing <code>#47</code> links straight to
+    that note, item or post (whichever id 47 belongs to).</li>
+  <li>Paste <code>/notes?note=47</code>, <code>/posts?post=12</code> or
+    <code>/projects?item=47</code> into a note's body and it links itself,
+    implicitly, the moment you save.</li>
+  <li><strong>Files</strong> -- an attached file lives on this app's own
+    storage, previewed and edited in place; a NAS path is a link, not an
+    attachment.</li>
+  <li>A note's own Linked panel shows everything found in either direction.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p>Scope: <code>notes: r</code> to read, <code>w</code> to write.
+<a href="/settings#api-keys-panel">Create a key</a> if this install requires
+one.</p>
+<pre><code>curl -s -X POST $BASE/api/v1/notes \
+  -H 'Content-Type: application/json' \
+  -d '{"body": "Client asked about after-hours patching. #msp", "title": "Gap"}'</code></pre>
+<p><strong>@claude mentions.</strong> Poll for open ones, answer by
+appending (never PATCH a whole body back -- someone may have edited it since
+you read it):</p>
+<pre><code>curl -s '$BASE/api/v1/notes/mentions?open=1'
+curl -s -X POST $BASE/api/v1/notes/47/append \
+  -H 'Content-Type: application/json' \
+  -d '{"markdown": "&gt; **Claude** &middot; 2026-08-24\n&gt; Checked -- nothing since Tuesday.", "under": "Open questions"}'</code></pre>
+<p>Then flip the marker to <code>@claude &#x2713;</code> -- that's the whole
+schema for "answered". Checklists tick by position:
+<code>POST /api/v1/notes/47/tasks/0</code> with <code>{"done": true}</code>.</p>
+<p><strong>Or use MCP:</strong> <code>lifedash_notes_create</code>,
+<code>lifedash_notes_get</code>, <code>lifedash_notes_append</code>,
+<code>lifedash_notes_toggle_task</code>, <code>lifedash_notes_mentions</code> --
+same scopes, same server. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Inside a note: add a link. Elsewhere: command palette</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Slash menu (inside a note), or focus the wall's search box (outside one)</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>Ctrl</kbd>+<kbd>I</kbd></td><td>Bold / italicize the selection</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Inline code</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></td><td>Strikethrough</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>&ndash;<kbd>3</kbd></td><td>Text, Heading 1, 2, 3</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd> / <kbd>5</kbd> / <kbd>6</kbd> / <kbd>8</kbd></td><td>To-do, bulleted, numbered list, code block</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>D</kbd></td><td>Duplicate the block</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>&uarr;</kbd> / <kbd>&darr;</kbd></td><td>Move the block up / down</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Line break inside the block</td></tr>
+    <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Indent / outdent a list item</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close the topmost open layer -- a menu, then the note, then this drawer</td></tr>
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,291 @@
+{# One folder, plus its ancestors as columns beside it on a wide screen.
+
+   The column stack is derived server-side from the path, not accumulated in the
+   client, which is what makes a deep link, the back button and an htmx swap all
+   produce the same screen. Mobile shows only the active column -- three columns
+   on a 375px phone is three columns nobody can read -- and that switch is pure
+   CSS, so the markup is identical either way. #}
+{# `host_q` is the NAS suffix every link, form and menu item has to carry. It
+   is built once here rather than repeated inline, because a single link that
+   forgets it silently navigates to the default NAS -- which looks like the
+   folder losing its contents. #}
+{% set host_q = ('&host=' ~ (host | urlencode)) if host else '' %}
+{# Carried the same way host_q is, on the two links that need to ask for a
+   SPECIFIC sort (the chips themselves, and the Recent detour's own href) --
+   everything else omits it on purpose and inherits FILES_SORT_COOKIE's
+   default, the same way every link on this page omits `view`. #}
+{% set sort_q = '&sort=' ~ (sort | urlencode) ~ '&dir=' ~ (sort_dir | urlencode) %}
+{# Slice 9H: the sort control rendered twice -- once as the desktop's own
+   inline row of chips, once inside the phone-only "Sort ▾" menu (app.css's
+   own narrow/phone media query swaps which one is visible) -- so the two
+   can never show a different active key or a different next-click direction
+   from one another. #}
+{% macro sort_chip_links() %}
+{% for opt in sort_options %}
+<a class="files-sort-chip{% if opt.active %} is-on{% endif %}"
+   data-sort-chip data-sort-key="{{ opt.key }}" data-sort-dir="{{ opt.next_dir }}"
+   href="/files?path={{ path | urlencode }}{{ host_q }}&sort={{ opt.key }}&dir={{ opt.next_dir }}"
+   hx-get="/ui/files/list?path={{ path | urlencode }}{{ host_q }}&sort={{ opt.key }}&dir={{ opt.next_dir }}"
+   hx-target="#files-pane" hx-swap="outerHTML"
+   hx-push-url="/files?path={{ path | urlencode }}{{ host_q }}&sort={{ opt.key }}&dir={{ opt.next_dir }}"
+   title="Sort by {{ opt.label }}"
+   aria-current="{{ 'true' if opt.active else 'false' }}">{{ opt.label }}{% if opt.active
+   %}<span class="files-sort-arrow" aria-hidden="true">{{ '▲' if opt.dir == 'asc' else '▼' }}</span>{% endif
+   %}</a>
+{% endfor %}
+{% endmacro %}
+<div class="files-pane files-view-{{ view }}" id="files-pane"{% if read_only %} data-files-read-only{% endif %}
+     data-path="{{ path }}" data-view="{{ view }}" data-host="{{ host or '' }}">
+
+{% if not configured %}
+<div class="empty-state empty-state-lg">
+  <span class="nav-icon empty-state-icon" data-icon="folder" aria-hidden="true"></span>
+  <strong>No NAS set up yet.</strong>
+  <p>Add the host, share and credentials in <a href="/settings#fileshare">Settings</a> and this
+     page will browse it.</p>
+  <a class="btn btn-primary empty-state-action" href="/settings#fileshare">Add a fileshare in Settings</a>
+</div>
+{% else %}
+
+{# A pin belongs to the NAS it was made on -- /Photos on two boxes are two
+   different folders -- so the row only shows this one's. Computed before
+   the row below, which needs to know whether either group has anything to
+   show at all. #}
+{% set mine = shortcuts | selectattr('host', 'equalto', host) | list %}
+
+{# The NAS picker and the shortcut pins, as one wrapping row: on a wide
+   screen the host chips and the pins sit on the same line, and a phone (or
+   a lot of pins) wraps the second group onto its own line below -- see
+   .files-toprow in app.css for why that is the row's job now, not each
+   group's own margin. Both groups keep rendering independently of each
+   other: the host picker is still only ever shown when there is a real
+   choice to make (one NAS is not a decision), and a share with no pins yet
+   still gets this row for its shortcuts once one exists -- but the row
+   ITSELF is skipped when both would be empty, same as before. #}
+{% if hosts | length > 1 or mine %}
+<div class="files-toprow">
+  {% if hosts | length > 1 %}
+  <div class="files-shares" role="group" aria-label="NAS">
+    {% for h in hosts %}
+    <a class="files-share{% if h.entry_id == host %} is-active{% endif %}"
+       {% if h.entry_id == host %}aria-current="true"{% endif %}
+       title="\\{{ h.host }}\{{ h.share }}"
+       href="/files?host={{ h.entry_id | urlencode }}"
+       hx-get="/ui/files/list?path=&host={{ h.entry_id | urlencode }}"
+       hx-target="#files-pane" hx-swap="outerHTML"
+       hx-push-url="/files?host={{ h.entry_id | urlencode }}">{{ h.label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if mine %}
+  <div class="files-shortcuts">
+    {% for s in mine %}
+    <span class="files-shortcut{% if s.path == path %} is-active{% endif %}">
+      <a href="/files?path={{ s.path | urlencode }}{{ host_q }}"
+         hx-get="/ui/files/list?path={{ s.path | urlencode }}{{ host_q }}"
+         hx-target="#files-pane" hx-swap="outerHTML"
+         hx-push-url="/files?path={{ s.path | urlencode }}{{ host_q }}">{{ s.label }}</a>
+      <button type="button" class="files-shortcut-edit" title="Rename this shortcut"
+              aria-label="Rename {{ s.label }}"
+              data-files-pin data-pin-path="{{ s.path }}" data-pin-label="{{ s.label }}">&#9998;</button>
+      <button type="button" class="files-shortcut-x" title="Unpin"
+              aria-label="Unpin {{ s.label }}"
+              hx-post="/ui/files/shortcut" hx-target="#files-pane" hx-swap="outerHTML"
+              hx-vals='{"path": "{{ s.path }}", "remove": "1", "host": "{{ host or '' }}"}'>&times;</button>
+    </span>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="files-bar">
+  {# Up is its own control rather than only a breadcrumb click: on a phone the
+     breadcrumb is truncated and this is the one navigation that has to be
+     reachable without reading anything. #}
+  {% if parent is not none %}
+  {# data-drop-path names this as a drag-to-move target: files.js reads it to
+     move a dropped row up one folder without parsing an href/hx-get query
+     string back apart -- exactly the kind of path-splitting this app keeps
+     out of routers, kept out of the client too. #}
+  <a class="files-up" title="Up one folder" aria-label="Up one folder"
+     href="/files?path={{ parent | urlencode }}{{ host_q }}"
+     hx-get="/ui/files/list?path={{ parent | urlencode }}{{ host_q }}"
+     hx-target="#files-pane" hx-swap="outerHTML"
+     hx-push-url="/files?path={{ parent | urlencode }}{{ host_q }}"
+     data-drop-path="{{ parent }}">&#8593;</a>
+  {% endif %}
+
+  {# NAS › Photos › 2026: every segment but the last is a link, the last is
+     plain text because you're already looking at it. On a phone the crumbs
+     scroll (see .files-crumbs's overflow-x above), which works for two or
+     three segments but not for a folder six deep -- so anything between the
+     first and last two is wrapped in .files-crumb-mid, which the phone media
+     query below hides in favour of a single "…" placeholder. Desktop never
+     sees the difference: .files-crumb-mid stays inline and .files-crumb-ellipsis
+     stays hidden until that query says otherwise. #}
+  <nav class="files-crumbs" aria-label="Folder path">
+    {% if crumbs | length <= 1 %}
+    <span class="files-crumb-here">{{ crumbs[-1].label if crumbs else 'NAS' }}</span>
+    {% else %}
+    {% set head = crumbs[0] %}
+    {% set tail = crumbs[-1] %}
+    {% set middle = crumbs[1:-1] %}
+    <a href="/files?path={{ head.path | urlencode }}{{ host_q }}"
+       hx-get="/ui/files/list?path={{ head.path | urlencode }}{{ host_q }}"
+       hx-target="#files-pane" hx-swap="outerHTML"
+       hx-push-url="/files?path={{ head.path | urlencode }}{{ host_q }}"
+       data-drop-path="{{ head.path }}">{{ head.label }}</a><span
+       class="files-crumb-sep">/</span>
+    {% if middle %}
+    <span class="files-crumb-mid">
+      {% for crumb in middle %}
+      <a href="/files?path={{ crumb.path | urlencode }}{{ host_q }}"
+         hx-get="/ui/files/list?path={{ crumb.path | urlencode }}{{ host_q }}"
+         hx-target="#files-pane" hx-swap="outerHTML"
+         hx-push-url="/files?path={{ crumb.path | urlencode }}{{ host_q }}"
+         data-drop-path="{{ crumb.path }}">{{ crumb.label }}</a><span
+         class="files-crumb-sep">/</span>
+      {% endfor %}
+    </span>
+    <span class="files-crumb-ellipsis" aria-hidden="true">&hellip;<span class="files-crumb-sep">/</span></span>
+    {% endif %}
+    <span class="files-crumb-here">{{ tail.label }}</span>
+    {% endif %}
+  </nav>
+
+  {# The filter box used to live here. It's in section_files.html's
+     .page-header now, next to the title -- outside #files-pane so a swap of
+     this pane (a sort click, a move, a plain navigation) never wipes out
+     what's typed into it. See that template's own comment. #}
+
+  <div class="files-tools">
+    {# Said once, plainly, rather than left for each button to discover on its
+       own. Only shown when the NAS itself has refused a write -- the page does
+       not guess from the login or the share name. #}
+    {% if read_only %}
+    <span class="files-readonly" title="This login can read this share but not change it">
+      Read-only
+    </span>
+    {% endif %}
+    {# Upload is the one write people come here to do, so it is a button rather
+       than a menu item three clicks deep. It uploads into the folder you are
+       looking at, which is what "here" means. #}
+    {% if not read_only %}
+    <button type="button" class="btn btn-primary" data-files-upload
+            title="Upload files into this folder">Upload here</button>
+    {% endif %}
+    {# Server-driven, not the old client-only re-sort of rows already in the
+       DOM: directories have to stay grouped above files under every key and
+       direction (nas.sort_entries), which a JS comparator over the current
+       page can't do for a folder truncated at FILES_MAX_ENTRIES. A second
+       click on the active chip flips direction -- files.js only persists the
+       cookie on click; the swap itself is a plain hx-get, same as every other
+       control on this bar. #}
+    <div class="files-sort-chips" role="group" aria-label="Sort by">{{ sort_chip_links() }}</div>
+    {# Phone-only stand-in for the row above -- see app.css's own narrow/
+       phone media query for which of the two is actually on screen. The
+       summary names the active key so "Sort ▾" alone never reads as "sort
+       is off" -- it always says what it is currently doing. #}
+    <details class="files-sort-menu">
+      <summary class="btn btn-secondary files-sort-menu-btn" title="Sort by">
+        Sort{% for opt in sort_options if opt.active %} &middot; {{ opt.label }}{% endfor %} &#9662;
+      </summary>
+      <div class="files-sort-menu-panel" role="group" aria-label="Sort by">{{ sort_chip_links() }}</div>
+    </details>
+    {# The bounded walk from Feature 2: a detour, not a mode of the toolbar
+       above, so "Back to browse" is a real answer rather than another toggle
+       to remember the state of.
+
+       files-sort-chip, not btn btn-secondary: a plain .btn is a flex ITEM of
+       .files-tools (which centers ITS children) but not a flex CONTAINER
+       itself, and a <button> gets vertical centering of its own text for
+       free from the browser's form-control rendering while a plain <a>
+       does not -- its text top-aligns in the same 30px box instead, sitting
+       visibly higher than every sort chip and the Select button beside it.
+       .files-sort-chip already centers its own content (`display: flex;
+       align-items: center`) for exactly this reason, so wearing the same
+       class -- chip-shaped, sized and baselined the same as "Name"/
+       "Modified"/"Size" beside it -- fixes the sit rather than papering
+       over it with one more one-off height rule. #}
+    <a class="files-sort-chip" data-files-recent
+       href="/files?path={{ path | urlencode }}{{ host_q }}"
+       hx-get="/ui/files/recent?path={{ path | urlencode }}{{ host_q }}"
+       hx-target="#files-pane" hx-swap="outerHTML"
+       title="Recently modified files in this folder">Recent</a>
+    {# Selection is client-only, transient state (see files.js) -- no htmx
+       attributes here at all, this button just flips a class on the pane and
+       its own label. Plain hx-get/hx-post buttons in this bar all still work
+       normally in select mode; the row CLICK is what select mode changes,
+       handled by files.js's capture-phase listener, not this toolbar. #}
+    <button type="button" class="btn btn-secondary" data-files-select-toggle
+            title="Select files to move, delete or zip">Select</button>
+    <div class="files-view-toggle" role="group" aria-label="View">
+      <button type="button" class="btn btn-secondary{% if view == 'list' %} is-on{% endif %}"
+              data-view-toggle="list" title="List" aria-label="List view">&#9776;</button>
+      <button type="button" class="btn btn-secondary{% if view == 'grid' %} is-on{% endif %}"
+              data-view-toggle="grid" title="Icons" aria-label="Icon view">&#9638;</button>
+    </div>
+    <details class="files-more">
+      <summary class="btn btn-secondary" title="More">&#8943;</summary>
+      <div class="files-menu">
+        {% if not read_only %}
+        <button type="button" data-files-new-folder>New folder</button>
+        <button type="button" data-files-upload-folder>Upload a folder</button>
+        {% endif %}
+        {% if pinned %}
+        <button type="button"
+                hx-post="/ui/files/shortcut" hx-target="#files-pane" hx-swap="outerHTML"
+                hx-vals='{"path": "{{ path }}", "remove": "1", "host": "{{ host or '' }}"}'>Unpin this folder</button>
+        <button type="button" data-files-pin>Rename this shortcut</button>
+        {% else %}
+        {# Through the prompt so it can be given a readable name up front --
+           "Movies" is a fine label, "situation-room-agent" is not. #}
+        <button type="button" data-files-pin>Pin this folder&hellip;</button>
+        {% endif %}
+        <label class="files-menu-check">
+          <input type="checkbox" data-files-show-hidden> Show hidden files
+        </label>
+      </div>
+    </details>
+  </div>
+</div>
+
+{# Hidden until files.js shows it (selected.length > 0). Rendered once here
+   rather than built in JS, same reasoning as files_prompt.html: the markup
+   lives with every other piece of markup, and this is the ONE thing files.js
+   toggles rather than fetches, because a selection is client-only and would
+   not survive round-tripping through a server render anyway (see files.js's
+   own comment on why the state resets on every #files-pane swap). #}
+<div class="files-batch-bar" data-files-batch-bar hidden>
+  <span class="files-batch-count" data-files-batch-count>0 selected</span>
+  <span class="files-batch-hint">Drag a selected row to move</span>
+  <button type="button" class="btn btn-secondary" data-files-batch-zip>Download zip</button>
+  {% if not read_only %}
+  <button type="button" class="btn btn-danger" data-files-batch-delete>Delete</button>
+  {% endif %}
+  <button type="button" class="btn btn-secondary" data-files-batch-clear>Clear</button>
+</div>
+
+{% if error %}
+<div class="settings-error">{{ error }}</div>
+{% endif %}
+
+<div class="files-columns" data-files-columns>
+  {% for column in columns %}
+  {% include "partials/files_column.html" %}
+  {% endfor %}
+</div>
+
+{% endif %}
+
+{# The drop veil lives inside the pane so a swap can't leave a stale one
+   behind. Upload progress deliberately does NOT: navigating a folder swaps
+   this pane out from under an in-flight upload, and a bar that is a child of
+   it would vanish mid-transfer. static/uploads.js owns that, on body. #}
+<div class="files-dropveil"><span>Drop to upload into <strong>{{ crumbs[-1].label }}</strong></span></div>
+
+<input type="file" multiple hidden data-files-file-input>
+<input type="file" multiple webkitdirectory hidden data-files-dir-input>
+</div>

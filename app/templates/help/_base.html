@@ -1,0 +1,59 @@
+{# The shared shell every help/{kind}.html extends: same four tabs, same
+   footer, in the same order, so a module's own template is nothing but its
+   four blocks' worth of prose -- see BRIEF_6E's own "SAME four tabs" rule.
+
+   Rendered as a bare fragment (no <html>/<body>) into #help-drawer-root
+   (base.html) by GET /ui/help/{slug} -- app.js's own help-drawer IIFE wires
+   the tabs, the backdrop and Escape; [data-focus-trap] is app.js's existing
+   generic Tab trap (the same one the note modal uses), picked up for free
+   the moment this markup lands in the DOM. #}
+<div class="help-drawer-backdrop" data-help-close></div>
+<aside class="help-drawer" data-focus-trap data-help-drawer
+       role="dialog" aria-modal="true" aria-labelledby="help-drawer-title">
+  <div class="help-drawer-head">
+    <h2 id="help-drawer-title">{{ title }}</h2>
+    <button type="button" class="help-drawer-close" data-help-close
+            aria-label="Close help">&times;</button>
+  </div>
+
+  <div class="help-tabs" role="tablist" aria-label="Help topics">
+    <button type="button" class="help-tab is-active" role="tab"
+            aria-selected="true" data-help-tab-btn="using"
+            aria-controls="help-tab-using">Using it</button>
+    <button type="button" class="help-tab" role="tab"
+            aria-selected="false" data-help-tab-btn="connect"
+            aria-controls="help-tab-connect">Connect</button>
+    <button type="button" class="help-tab" role="tab"
+            aria-selected="false" data-help-tab-btn="ai"
+            aria-controls="help-tab-ai">Let AI in</button>
+    <button type="button" class="help-tab" role="tab"
+            aria-selected="false" data-help-tab-btn="shortcuts"
+            aria-controls="help-tab-shortcuts">Shortcuts</button>
+  </div>
+
+  <div class="help-tabpanel" data-help-tab-panel="using" id="help-tab-using">
+    {% block using_it %}{% endblock %}
+  </div>
+  <div class="help-tabpanel" data-help-tab-panel="connect" id="help-tab-connect" hidden>
+    {% block connect %}{% endblock %}
+  </div>
+  <div class="help-tabpanel" data-help-tab-panel="ai" id="help-tab-ai" hidden>
+    {% block let_ai_in %}{% endblock %}
+  </div>
+  <div class="help-tabpanel" data-help-tab-panel="shortcuts" id="help-tab-shortcuts" hidden>
+    {% block shortcuts %}{% endblock %}
+  </div>
+
+  <div class="help-drawer-foot">
+    {# tabindex="0" on all three: Safari/WebKit's default "Tab moves focus
+       between text boxes and lists only" setting leaves a plain <a href>
+       out of the NATIVE Tab order entirely (confirmed against this app's
+       own nav links, which the same engine skips over the same way) --
+       explicit tabindex overrides that default and is what actually keeps
+       these three inside the trap above on an iPhone, not just in a
+       browser with "full keyboard access" turned on. #}
+    <a href="/guide#{{ slug }}" tabindex="0">Open the full guide</a>
+    <a href="/api-docs" tabindex="0">API docs</a>
+    <a href="/posts?compose=1&amp;tags=bug" tabindex="0">Report a bug</a>
+  </div>
+</aside>

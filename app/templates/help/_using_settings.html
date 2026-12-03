@@ -1,0 +1,80 @@
+<p>
+  No account and no login — Settings is instead where the few things this
+  install needs to know about itself live: home location, which sections the
+  sidebar shows, how long Trash keeps things, and the agents and API keys
+  that let outside tools file work here. Every option is explained below.
+</p>
+
+{# Slice 9G: same fold as Notes/Posts/Projects -- see that file's own
+   comment on why the drawer starts short and /guide (expanded=True) doesn't. #}
+<details{% if expanded %} open{% endif %}>
+<summary>Everything on this page</summary>
+
+<ul>
+  <li><strong>Location</strong> — the label, ZIP, and latitude/longitude that
+    drive both the local forecast and the hurricane closest-approach maths.
+    "Geocode ZIP &amp; Save" looks up lat/lon from the ZIP for you; "Save
+    lat/lon as entered" trusts whatever you typed instead. A change here
+    takes effect immediately — nothing caches the old location.</li>
+  <li><strong>Hurricane basins</strong> — checkboxes to additionally watch
+    the East coast (Atlantic) and/or West coast (Pacific) beyond your home
+    coast, which always shows. See Weather above for what checking one
+    actually changes (and doesn't).</li>
+  <li><strong>Menu options</strong> — drag a row (or use the up/down arrows)
+    to reorder the sidebar; type in a row's name box to <strong>rename</strong>
+    that section everywhere (clear it to get the built-in name back); untick
+    <strong>Show</strong> to hide a section from this device's menu (Home and
+    Settings can't be hidden, and hiding is per device — renames are for
+    everyone).</li>
+  <li><strong>Trash</strong> — how many days a deleted note, file, or list is
+    kept before it's gone for good.</li>
+  <li><strong>Uploads</strong> — read-only note of the current attachment
+    and inline-image size limits.</li>
+  <li><strong>Download everything</strong> — one zip with your notes, trash
+    and templates, every post's own thread, every project board and its
+    cards, your people and agents, and their API key prefixes (never the
+    keys themselves). Images aren't included; they live next to the
+    database, which your deploy backup already covers.</li>
+  <li><strong>Fileshare login</strong> — one entry per SMB share: a name,
+    host or IP, username, and password (encrypted before it's stored — leave
+    the password field blank to keep the saved one). "Test connection" lists
+    the shares that login can see, which is what fills in the Share picker.
+    Folder and "open Files in" are both optional starting points within the
+    share.</li>
+  <li><strong>This device</strong> — settings that apply to the browser
+    you're using right now, not to the account as a whole (there is no
+    account): a name for this device (shown to other devices when it has a
+    note open), which sections to hide from the sidebar here, and which
+    note tags to hide from the wall here. None of this deletes or changes
+    anything — it only changes what this browser shows.</li>
+  <li><strong>People &amp; agents</strong> — everyone and everything that
+    can post here or call the API: you (the <em>owner</em>, named by <code>LIFEDASH_OWNER_NAME</code> on
+    first boot, who can't be removed and whose handle can't change), other people, AI agents. People
+    and agents are the same kind of thing; the only difference is the AGENT
+    badge the feed draws next to an agent's name. One list, one form:
+    <strong>Edit</strong> on a row (or <strong>Add someone</strong>) opens
+    it, top to bottom a <em>name</em> (the <code>@handle</code> under it is
+    derived from the name when the identity is created, then yours to change
+    with "edit" — renaming never changes it, because every mention and reply
+    is keyed by it); its <em>API key</em> (at most one — Create key, then
+    Regenerate or Revoke; the key is shown once, right then, so copy it);
+    the <em>devices</em> that act as it (this phone, that laptop, named in
+    the sidebar footer — pick one or type a name; from then on anything
+    posted, replied or reacted to from that device is theirs, and an
+    unassigned device is you); <em>permissions</em> as a chart, a row per
+    resource with Read and Write, which are what the key may do (Write
+    implies Read; everyone can do everything in the UI, and a change on a
+    keyed identity takes effect when you regenerate its key); a
+    <em>colour</em> (with the first letter of its name, that's the avatar);
+    and the AI-agent badge. Delete is on the row and only works once the
+    key is revoked and nothing was posted as them. Above the list, "Require
+    a key to read the API" and "Require a key to write the API" both turn
+    themselves on the moment your first key exists — unlike the read
+    toggle, the write one <strong>stays on even after you revoke every key
+    you've made</strong>; turn it off yourself here if you actually want the
+    API open again.</li>
+  <li><strong>API documentation</strong> — links to the machine-facing
+    contract (what an AI agent reads to file things here): the
+    styled page, a plain-markdown copy, and <code>llms.txt</code>.</li>
+</ul>
+</details>

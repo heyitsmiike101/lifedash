@@ -1,0 +1,73 @@
+{# The sidebar's <ul> -- everything the rail lists apart from its footer
+   (device name, version). One definition, called by _sidebar.html for every
+   page's normal render and by menu_panel_oob.html for the OOB swap that
+   follows a menu rename/show/move -- so a row's markup can't drift between
+   "how it first renders" and "how it updates in place".
+
+   `oob`: when true, marks the <ul> itself for htmx's out-of-band swap so it
+   replaces #nav-list wherever it already sits in the DOM (every page carries
+   the sidebar), rather than being treated as the response's primary content. #}
+{% macro _row(s, badges, pinned_slug, badge_id, phone_hide=false) %}
+  {% set count = badges.get(s.slug, 0) %}
+  {% set external = s.config.url if s.kind == 'link' else none %}
+  <li class="nav-item{% if s.slug == pinned_slug %} pinned{% endif %}{% if s.kind == 'settings' %} is-bottom{% endif %}{% if phone_hide %} nav-phone-hidden{% endif %}">
+    <a href="{{ external if external else ('/' if s.kind == 'overview' else '/' + s.slug) }}"
+       class="nav-link{% if external %} is-external{% endif %}" data-slug="{{ s.slug }}"
+       {% if external %}target="_blank" rel="noopener"{% endif %}>
+      <span class="nav-icon" data-icon="{{ s.icon }}"></span>
+      <span class="nav-title">{{ s.display_title }}</span>
+      {% if external %}<span class="nav-external" aria-label="opens in a new tab">&#8599;</span>{% endif %}
+      <span id="{{ badge_id }}" class="badge{% if not count %} badge-empty{% endif %}">{{ count if count else '' }}</span>
+    </a>
+  </li>
+{% endmacro %}
+
+{# The bottom bar's rows come from `nav_sections` same as the desktop rail --
+   Section.mobile_pinned (Menu options' "On phone bar" checkbox) just decides
+   which of THOSE get a tab of their own on a phone versus a spot behind the
+   trailing More tab. Desktop ignores the flag entirely: every row above
+   renders exactly as it always has, and the `.nav-phone-hidden` class it
+   picks up here only takes effect inside app.css's compact-layout media
+   query. The More row is a second, hidden-by-default copy of the same rows
+   (see `_row` above) rather than a DOM move, so nothing has to migrate a
+   node between the main list and the details panel when the viewport
+   crosses 860px -- CSS alone decides which copy is visible. #}
+{% macro render(nav_sections, badges, pinned_slug, oob=false) %}
+<ul class="nav-list" id="nav-list"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <li class="nav-item nav-home-item">
+    <a href="/" class="nav-link">
+      <span class="nav-icon" data-icon="home"></span>
+      <span class="nav-title">Home</span>
+    </a>
+  </li>
+  {% set overflow = [] %}
+  {% for s in nav_sections %}
+  {% if s.kind != 'overview' %}
+  {{ _row(s, badges, pinned_slug, "sidebar-badge-" + s.slug, phone_hide=not s.mobile_pinned) }}
+  {% if not s.mobile_pinned %}
+  {% set _ = overflow.append(s) %}
+  {% endif %}
+  {% endif %}
+  {% endfor %}
+  {% if overflow %}
+  <li class="nav-item nav-more-item">
+    {# <details>, no JS needed to open/close -- same shape as files_pane.html's
+       own overflow menu (`.files-more`). app.js closes it on a link click,
+       the way files.js already does for its menu. Opens UPWARD (app.css):
+       this bar sits at the BOTTOM of the screen, so a menu that drops down
+       would open off-screen. #}
+    <details class="nav-more">
+      <summary class="nav-link" aria-label="More sections">
+        <span class="nav-icon" data-icon="more" aria-hidden="true"></span>
+        <span class="nav-title">More</span>
+      </summary>
+      <ul class="nav-more-menu">
+        {% for s in overflow %}
+        {{ _row(s, badges, pinned_slug, "sidebar-badge-more-" + s.slug) }}
+        {% endfor %}
+      </ul>
+    </details>
+  </li>
+  {% endif %}
+</ul>
+{% endmacro %}

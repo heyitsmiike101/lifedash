@@ -1,0 +1,48 @@
+{% import "partials/bookmark_tile.html" as bm %}
+{# The wall. Replaced whole on any write, like the notes wall and the posts
+   feed, so there is one definition of what this page looks like. #}
+<div id="bm-wall" class="bm-wall">
+  {# Toggles a client-side filter over the tiles already below -- see
+     bookmarks.js's `apply()`, which the search box's own filter already
+     drives. Re-rendered with every swap of this partial (a save, a star)
+     so the count never goes stale the way a chip living outside the swap
+     target would. Hidden rather than absent at zero: a control that
+     appears out of nowhere the first time something IS recent is a control
+     nobody notices arrived. #}
+  <button type="button" class="chip bm-recent-chip" data-bm-recent data-days="{{ recent_days }}"
+          {% if not recent_count %}hidden{% endif %}
+          aria-pressed="false">
+    Recently added ({{ recent_count }})
+  </button>
+  {% if categories %}
+  {% for c in categories %}
+  <section class="bm-group" data-bm-group data-category="{{ c.name }}">
+    {# The header is the collapse control -- clicking it to fold what is under
+       it is the one gesture nobody needs told about -- but the control itself
+       is a real <button> inside the <h2>, not the heading itself wearing
+       role="button"/tabindex: a heading doing that disappears from screen
+       reader heading navigation entirely (UI review, [P2] Bookmark group
+       headings). aria-expanded and the click/keyboard handling
+       (bookmarks.js's own data-bm-collapse wiring) are unchanged. #}
+    <h2 class="bm-group-head"><button type="button" class="bm-group-toggle" data-bm-collapse
+        aria-expanded="true">{{ c.name }}</button></h2>
+    <div class="bm-grid">
+      {% for b in c.bookmarks %}{{ bm.tile(b) }}{% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  {# Only appears once something has been filtered away, so it is never a line
+     of chrome telling you that nothing is happening. #}
+  <p class="bm-nomatch" data-bm-nomatch hidden>Nothing matches that.</p>
+  {% else %}
+  <div class="empty-state empty-state-lg">
+    <span class="nav-icon empty-state-icon" data-icon="bookmark" aria-hidden="true"></span>
+    <strong>No bookmarks yet.</strong>
+    <p>Press <em>Edit</em> to add a category and the first few links. A bookmark
+       can also hold a value instead of a link &mdash; an IP, a port &mdash; and
+       clicking it copies it.</p>
+    <button type="button" class="btn btn-primary empty-state-action" data-bm-edit>Edit</button>
+  </div>
+  {% endif %}
+</div>

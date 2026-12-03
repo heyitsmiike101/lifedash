@@ -1,0 +1,116 @@
+{# The `current_storms`-driven "what's out there right now" card (17D):
+   named storms, or the reason there's nothing to show. Pulled out of
+   weather_body.html into its own partial, with a stable id, purely so
+   POST /ui/weather/refresh can hand one back as an out-of-band swap
+   (hx-swap-oob) -- the owner's "it doesn't clear when you manually refresh the
+   page" complaint wasn't only about the timestamp badge; the storm cards
+   under it were exactly as stale, because a browser reload replays the same
+   fetch_with_cache-served-from-cache request the badge does.
+
+   `oob` tells the two call sites apart: weather_body.html's own include
+   (oob undefined -- an ordinary page render) from ui_weather_refresh's reply
+   (oob=True, same pattern as partials/nav_list.html's own `oob` flag). The
+   id is on all three branches so whichever one the page currently has,
+   htmx's OOB matching finds it. #}
+{% if not weather.available %}
+<div class="empty-state" id="wx-storms"{% if oob %} hx-swap-oob="true"{% endif %}>
+  Storm data is temporarily unavailable (NOAA/NWS unreachable) &mdash; this is
+  not the same as "no storms". Retries automatically on the next visit.
+</div>
+{% elif weather.storms %}
+<div id="wx-storms"{% if oob %} hx-swap-oob="true"{% endif %}>
+<h2 class="section-subhead">Tropical activity</h2>
+{# Deliberately a loop, not a single card -- the design plans for however many
+   storms are active at once (0, 1, or several), not just one. #}
+{% if weather.storms|length > 1 %}
+<p class="storm-count-note">{{ weather.storms|length }} storms being tracked right now.</p>
+{% endif %}
+{% for storm in weather.storms %}
+<section class="storm-card threat-{{ storm.threat_level }}">
+  <h2>
+    {{ storm.name }} <span class="storm-class">{{ storm.classification }}</span>
+    {# Only worth saying which basin a storm is in once more than one is
+       active -- with just home's own basin on screen, "Atlantic" on every
+       single card is noise, not information. #}
+    {% if weather.outlooks|length > 1 and storm.basin_label %}
+    <span class="storm-basin">{{ storm.basin_label }}</span>
+    {% endif %}
+    <span class="threat-tag threat-{{ storm.threat_level }}">{{ storm.threat_level|upper }}</span>
+  </h2>
+  {% if storm.saffir %}
+  <div class="storm-saffir"><strong>{{ storm.saffir.label }}</strong> &mdash; {{ storm.saffir.mph }} mph max sustained wind</div>
+  {% endif %}
+  <div class="storm-body">
+    <div class="storm-meta">
+      <div><strong>Max sustained wind:</strong> {{ storm.intensity_kt }} kt ({{ storm.saffir.mph if storm.saffir else '?' }} mph)</div>
+      <div><strong>Pressure:</strong> {{ storm.pressure_mb }} mb</div>
+      <div><strong>Movement:</strong> {{ storm.movement_dir }}&deg; at {{ storm.movement_speed }} kt</div>
+      <div><strong>Closest approach:</strong> {{ storm.closest_mi }} mi
+        ({{ storm.effective_mi }} mi after NHC's own track-error margin for this lead time),
+        in ~{{ storm.lead_hours|int }}h ({{ storm.closest_at | local_time('%a %-I %p') }})</div>
+
+      {% if storm.sparkline %}
+      <div class="storm-trend">
+        <div class="storm-trend-label">Closest-approach trend
+          <span class="trend-dir trend-{{ storm.sparkline.direction }}">
+            {% if storm.sparkline.direction == 'closer' %}&#9650; trending toward home
+            {% elif storm.sparkline.direction == 'farther' %}&#9660; trending away
+            {% else %}&rarr; holding steady{% endif %}
+          </span>
+        </div>
+        <svg class="sparkline" viewBox="0 0 {{ storm.sparkline.width }} {{ storm.sparkline.height }}"
+             width="{{ storm.sparkline.width }}" height="{{ storm.sparkline.height }}" preserveAspectRatio="none">
+          <polyline points="{{ storm.sparkline.points }}" fill="none" stroke="currentColor" stroke-width="2"
+                    vector-effect="non-scaling-stroke" />
+        </svg>
+        <div class="storm-trend-scale">
+          <span>{{ storm.sparkline.first }} mi</span>
+          <span>now {{ storm.sparkline.last }} mi</span>
+        </div>
+      </div>
+      {% elif storm.trend|length < 2 %}
+      <p class="storm-trend-empty">Approach trend will appear after a couple of advisories.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  {# One render per card: the map partial reads `mm`, and the graphics row
+     below drops the NHC images our map redraws (cone, current wind, past
+     track) -- but ONLY when that layer actually drew; if our map or a layer
+     failed, NHC's own image stays as the fallback. #}
+  {% set mm = model_map(storm, weather.coords) %}
+  {% include "partials/wx_model_map.html" %}
+  {% set redrawn = mm.redrawn if mm else [] %}
+  {% set gfx = storm.graphics.items()|rejectattr(0, 'in', redrawn)|list if storm.graphics else [] %}
+
+  {# Every NHC product graphic for this storm -- cone included -- in one
+     equal-size row/grid, not the cone shown large with everything else an
+     afterthought below it: NHC does not rank these, and neither should the
+     layout. Each box is the same footprint (see .storm-graphic in app.css)
+     with object-fit:contain, so a tall narrow graphic (the cone) and a wide
+     one (wind probability) sit at the same size without either being
+     stretched or cropped. Order comes from STORM_GRAPHICS in weather.py; any
+     product NHC didn't issue for this storm (no surge threat -> no surge
+     graphic) is simply absent, never a broken image. #}
+  {% if gfx %}
+  <div class="storm-graphics">
+    {% for key, g in gfx %}
+    <a href="{{ g.url }}" target="_blank" rel="noopener" class="storm-graphic">
+      <img src="{{ g.url }}" alt="{{ storm.name }} &mdash; {{ g.label }}" loading="lazy"
+           onerror="this.closest('.storm-graphic').style.display='none'">
+      <span class="storm-graphic-label">{{ g.label }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <details>
+    <summary>Raw advisory (sanity-check the parser against real input)</summary>
+    <pre class="raw-advisory">{{ storm.raw_advisory or 'not available' }}</pre>
+  </details>
+</section>
+{% endfor %}
+</div>
+{% else %}
+<div id="wx-storms"{% if oob %} hx-swap-oob="true"{% endif %}></div>
+{% endif %}

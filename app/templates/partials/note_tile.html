@@ -1,0 +1,142 @@
+{# One note. A quarter of the width on a desktop, a full column on a phone.
+
+   Opening a note no longer swaps this tile in place -- it POSTs into
+   #note-modal, a sibling of the grid, so the other tiles never relayout and
+   the modal survives an autosave-triggered wall re-render underneath it. #}
+{# Pinned wins over a colour on purpose: the yellow ring is the one that means
+   something about where the note SITS, and a coloured note that got pinned
+   would otherwise stop looking pinned. #}
+{# draggable only in "My order" (order == 'custom') and never in the archive
+   -- a drag in "Date" would lie about what dropping it could do (see the
+   sort toggle in notes_body.html), and an archived tile has no order to
+   join at all. notes.js's drag handlers key off this attribute rather than
+   re-deriving "is this reorderable" from `order` or `archived_view`
+   themselves -- one place decides, everywhere else just reads the DOM. #}
+<article class="note-tile{% if note.pinned %} is-pinned{% elif note.color %} note-color-{{ note.color }}{% endif %}"
+         id="note-{{ note.id }}" tabindex="0"
+         aria-label="Open {{ note.title or 'this note' }}"
+         {% if order == 'custom' and not archived_view and not shelf_view %}draggable="true"{% endif %}
+         hx-target="#notes-wall" hx-swap="outerHTML"
+         {# Which wall this tile is on, sent with every write it fires. The
+            view (archived/shelf) belongs here for the same reason the filter
+            always has: a write answers with the whole wall re-rendered, and
+            one that is told only the filter re-renders the LIVE wall -- so a
+            restore from Trash or a move-back from the Archive used to leave
+            you looking at the wall you weren't on. See WallView in
+            routers/ui.py. #}
+         hx-vals='{"tag": "{{ active_tag }}", "q": "{{ query }}",
+                   "archived": "{{ '1' if archived_view else '' }}",
+                   "shelf": "{{ '1' if shelf_view else '' }}"}'>
+  <div class="note-tile-actions">
+    {% if archived_view %}
+    <button type="button" title="Restore" aria-label="Restore" class="note-act"
+            hx-post="/ui/notes/{{ note.id }}/restore">&#8634;</button>
+    {% elif shelf_view %}
+    <button type="button" title="Edit" aria-label="Edit" class="note-act"
+            hx-post="/ui/notes/{{ note.id }}/editing"
+            hx-target="#note-modal" hx-swap="innerHTML">&#9998;</button>
+    {# Same restore glyph Trash uses -- this is the mirror action, back onto
+       the wall, even though the underlying route is /archive (on=0) rather
+       than /restore: see ui_toggle_note_archive's own docstring. #}
+    <button type="button" title="Move back to notes" aria-label="Move back to notes"
+            class="note-act" hx-post="/ui/notes/{{ note.id }}/archive"
+            hx-vals='{"on": "0"}'>&#8634;</button>
+    {# Same cross glyph the live wall's own Delete uses -- this note is
+       headed to the exact same Trash that button sends a live note to. #}
+    <button type="button" title="Move to trash" aria-label="Move to trash"
+            class="note-act note-act-del"
+            hx-post="/ui/notes/{{ note.id }}/shelf-trash">&#10005;</button>
+    {% else %}
+    {# A star, not the pin emoji: every other control on this tile is a
+       monochrome glyph (pencil, cross, arrow) and one full-colour emoji among
+       them read as a different kind of thing entirely. Hollow when unpinned,
+       filled when pinned, which also makes the state readable without the
+       colour doing the work. #}
+    <button type="button" title="{{ 'Unpin' if note.pinned else 'Pin to the top' }}"
+            aria-label="{{ 'Unpin' if note.pinned else 'Pin to the top' }}"
+            class="note-act{% if note.pinned %} is-on{% endif %}"
+            hx-post="/ui/notes/{{ note.id }}/pin">{{ '&#9733;' | safe if note.pinned else '&#9734;' | safe }}</button>
+    <button type="button" title="Edit" aria-label="Edit" class="note-act"
+            hx-post="/ui/notes/{{ note.id }}/editing"
+            hx-target="#note-modal" hx-swap="innerHTML">&#9998;</button>
+    {# The owner's own "put this away" archive -- scoped to a plain
+       note, same as the button in note_editor_modal.html: a project item
+       lives on a board, not this wall (see shelve_note()'s own docstring).
+       Down-arrow-to-bar, distinct from the star/pencil/cross already on this
+       tile. #}
+    {% if note.kind == 'note' %}
+    <button type="button" title="Archive" aria-label="Archive -- off the wall, still searchable"
+            class="note-act" hx-post="/ui/notes/{{ note.id }}/archive"
+            hx-vals='{"on": "1"}'>&#8615;</button>
+    {% endif %}
+    {# Back up here with pin and edit. It spent a version in the tile's footer,
+       which is the right home for it on the note you have OPEN and the wrong
+       one on a wall of closed tiles: on a closed note the three controls are
+       one group and splitting them sent your eye to two corners to do two
+       things. The open note keeps its own Delete in the modal. #}
+    <button type="button" title="Delete" aria-label="Delete" class="note-act note-act-del"
+            hx-post="/ui/notes/{{ note.id }}/delete">&#10005;</button>
+    {% endif %}
+  </div>
+
+  {# h2, not h3: the wall's own page h1 (section_notes.html) is the only
+     heading above a tile, and a screen reader's own heading-level shortcut
+     is how it navigates a wall of these -- a level this jumps straight
+     from h1 to would read as a skipped section rather than the next tile. #}
+  {% if note.title %}<h2 class="note-tile-title">{{ note.title }}</h2>{% endif %}
+  {# Cards on the tile, plain links in the editor -- see templating.py. #}
+  <div class="note-tile-body">{{ note.body | note_markdown_cards }}</div>
+  {# No "Open" link under a clipped body: the whole tile is the click
+     target (the owner, 2026-09-07), and a second control that does the same
+     thing only invited the question of why some tiles had it and others
+     did not. The fade alone says "there is more". #}
+
+  <div class="note-tile-foot">
+    {% set progress = note.body | task_progress %}
+    {% if progress %}
+    {# done/total from the note's own `- [ ]` lines -- see task_progress() in
+       services/notes.py. Quiet by default; the all-done state gets the same
+       green a copied note-id flashes, so "finished" reads as a colour change
+       rather than another number to parse. #}
+    <span class="note-tile-progress{% if progress[0] == progress[1] %} is-done{% endif %}"
+          title="{{ progress[0] }} of {{ progress[1] }} checked off">
+      {%- if progress[0] == progress[1] -%}&#10003; {%- endif -%}{{ progress[0] }}/{{ progress[1] }}
+    </span>
+    {% endif %}
+    {% if note.remind_at and not note.remind_sent_at %}
+    {# A reminder still waiting to fire. Gone the moment the loop stamps
+       remind_sent_at (due_reminders_tick in services/notes.py) -- this reads
+       that column, not remind_at alone, so a fired reminder does not keep
+       showing a badge for a time that has already come and gone. Overdue
+       (the loop hasn't ticked yet, or the push was suppressed) borrows the
+       same tone Delete uses, same idea as the progress badge's is-done
+       borrowing the "finished" green: the colour is the second line of the
+       status, the number is the first. #}
+    <span class="note-tile-reminder{% if note.reminder_due %} is-due{% endif %}"
+          title="{{ note.remind_at }}">
+      &#9200; {{ note.remind_at | isoformat_utc | local_time("%a %-d %b %-I:%M %p") }}
+    </span>
+    {% endif %}
+    {% if note.tags %}
+    <span class="note-tile-tags">
+      {% for t in note.tags %}<a class="chip note-tile-tag" href="/notes?tag={{ t }}">#{{ t }}</a>{% endfor %}
+    </span>
+    {% endif %}
+    <span class="note-when" title="{{ note.created_at }}">{{ note.created_at | relative_time }}</span>
+    {# "updated <relative>" only past Note.revisited's 1-hour bar -- see its
+       docstring in models.py. Below that bar this is just the autosave tail
+       of the same writing session the "when" timestamp already names, and
+       showing it too was the universal-noise pill this replaced. #}
+    {% if note.revisited %}<span class="note-edited" title="{{ note.updated_at }}">updated {{ note.updated_at | relative_time }}</span>{% endif %}
+    {% if note.source != 'ui' %}<span class="note-source">{{ note.source }}</span>{% endif %}
+    {# The note's id, hard right. No visible label -- but an aria-label, because
+       a bare "#47" read aloud in a list of tags is indistinguishable from one,
+       and that is the one place this could be confusing. It is a button now,
+       not a link: the number doubles as the note's address, so clicking it
+       hands you that address (a copied "/notes?note=47" link) rather than
+       taking you anywhere -- still deliberately not styled like a tag chip,
+       and still not a way to open the note. #}
+    <button type="button" class="note-id" data-note-link="{{ note.id }}"
+            aria-label="Copy a link to note {{ note.id }}">#{{ note.id }}</button>
+  </div>
+</article>

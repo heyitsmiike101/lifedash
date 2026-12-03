@@ -1,0 +1,25 @@
+{# The library's preview -- GET /ui/notes/templates/{id}, opened from a
+   card's own button in notes_templates_list.html by notes.js's
+   openTemplatesLibrary. note.body goes through note_markdown_cards, the
+   exact filter the wall's own tile and the history detail view use --
+   template content is agent- or user-written the same as any other note's,
+   never safe by virtue of being a template.
+
+   Every control below is a plain button notes.js wires with fetch; nothing
+   here is a <form> (see CLAUDE.md on why no page in this app submits one).
+
+   BRIEF_10I item 2: note.title is an h2, not an h3 -- this fragment is
+   injected straight into the note modal (the templates library preview),
+   whose nearest heading above it is the page's own h1, so an h3 here
+   skipped a level. #}
+<div class="note-library-preview">
+  <button type="button" class="btn btn-secondary note-library-back" data-library-back>&larr; Library</button>
+  {% if note.title %}<h2 class="note-library-preview-title">{{ note.title }}</h2>{% endif %}
+  <div class="note-library-preview-body note-rich">{{ note.body | note_markdown_cards }}</div>
+  <div class="note-library-preview-actions">
+    <button type="button" class="btn btn-secondary" data-library-move-back="{{ note.id }}">Move back to notes</button>
+    <button type="button" class="btn btn-secondary" data-library-edit="{{ note.id }}">Edit</button>
+    <button type="button" class="btn btn-danger" data-library-delete="{{ note.id }}">Delete</button>
+    <button type="button" class="btn btn-primary note-library-use" data-library-use="{{ note.id }}">Use template</button>
+  </div>
+</div>

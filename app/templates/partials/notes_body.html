@@ -1,0 +1,243 @@
+{% import "partials/note_fields.html" as fields %}
+{# The wall: one quiet "Start a note" line, then every note as a
+   quarter-width tile, newest first. Everything below #notes-wall is
+   re-rendered as one block on any write -- a new tile has to land in the
+   right place and the tag rail's counts have to move, and those two
+   agreeing is easier to guarantee by rendering them together than by
+   patching two fragments. #}
+<div id="notes-wall">
+
+{# addWallFilters() (notes.js) still needs somewhere in #notes-wall to read
+   the wall's current filter back from on every write -- the composer's own
+   hidden fields used to be that somewhere. Bare inputs now, outside any
+   form, since there is no longer a form for them to live in.
+
+   All four, in EVERY view, and no longer behind the "live wall only" gate
+   the tag/q pair used to sit inside ( "when I go into archive,
+   open a note, then close the note, it shows all regular notes but you're
+   still on the 'archive' page"). Which wall you are looking at is as much
+   part of "this wall" as which tag it is filtered by, and a write that
+   answers with the whole wall re-rendered has to be told BOTH or it answers
+   with a different wall than the one that asked. Trash and the Archive had
+   no inputs at all, so every write from either of them came back as the
+   live wall underneath a header still saying Trash or Archive. #}
+<input type="hidden" name="tag" value="{{ active_tag }}">
+<input type="hidden" name="q" value="{{ query }}">
+<input type="hidden" name="archived" value="{{ '1' if archived_view else '' }}">
+<input type="hidden" name="shelf" value="{{ '1' if shelf_view else '' }}">
+
+{# --------------------------------------------------------- start a note #}
+{% if not archived_view and not shelf_view %}
+{# Capture must never be a decision (see this module's own docstring in
+   services/notes.py) -- and a title box, a body, a tag field and a Save
+   button in front of you was already more decision than "type a thought"
+   should cost. Clicking this creates the note THIS INSTANT (POST
+   /ui/notes/start) and opens it in the exact editor every other note
+   already uses (HX-Redirect to /notes?note=<id>, the same server-rendered
+   open-by-id path ui_duplicate_note and "Use template" both redirect
+   through) -- so autosave, collab, history, attachments, reminders and
+   save-as-template all just work from the first keystroke, and there is no
+   separate "new note" mode left anywhere in this file to keep in step with
+   the editor's own. Closing it still empty quietly deletes the row; see
+   ui_discard_empty_note in routers/ui.py. #}
+<button type="button" class="note-start-line" data-notes-start data-focus-return
+        hx-post="/ui/notes/start" hx-target="#notes-wall" hx-swap="outerHTML">
+  Start a note
+</button>
+{% endif %}
+
+{% if archived_view %}
+{# ---------------------------------------------------------- archive tools #}
+<div class="archive-bar">
+  <span class="archive-note">
+    Kept for {{ retention_days }} days, then gone for good &middot;
+    <a href="/settings">change</a>
+  </span>
+  {% if notes or trashed_assets %}
+  <button type="button" class="btn btn-danger" data-archive-empty>Delete everything here</button>
+  {% endif %}
+</div>
+
+{# In-page confirmation rather than a browser alert: an alert cannot say what
+   it is about to destroy, and this one is destroying things on purpose. #}
+<div class="archive-confirm" data-archive-confirm hidden>
+  <p>
+    Permanently delete
+    {% if notes %}{{ notes | length }} trashed note{{ '' if notes | length == 1 else 's' }}{% endif %}
+    {% if notes and trashed_assets %} and {% endif %}
+    {% if trashed_assets %}{{ trashed_assets | length }} removed file{{ '' if trashed_assets | length == 1 else 's' }}{% endif %}?
+    This cannot be undone.
+  </p>
+  <div class="form-actions">
+    <button type="button" class="btn btn-secondary" data-archive-cancel>Cancel</button>
+    <button type="button" class="btn btn-danger"
+            hx-post="/ui/notes/archive/empty" hx-target="#notes-wall" hx-swap="outerHTML">
+      Delete permanently
+    </button>
+  </div>
+</div>
+{% endif %}
+
+{% if shelf_view %}
+{# ---------------------------------------------------------- archive (v31) #}
+{# own request: a place for what the owner doesn't look at often or
+   need top of mind, kept apart from Trash's "gone in N days" bar above --
+   nothing here ever expires on its own, so there is no retention line and
+   no "empty everything" button to match Trash's. #}
+<div class="archive-bar">
+  <span class="archive-note">
+    Off the wall, never auto-deleted, and always turns up in search.
+  </span>
+</div>
+{% endif %}
+
+{% if trashed_assets %}
+{# Files removed from a note that was NOT itself deleted had nowhere to appear
+   before this, which made them look permanently gone the moment they went. #}
+<h2 class="archive-subhead">Removed files</h2>
+<div class="archive-files">
+  {% for asset in trashed_assets %}
+  <div class="archive-file">
+    <a class="archive-file-name" href="/media/{{ asset.filename }}" download
+       title="Download {{ asset.original_name or asset.filename }}">
+      {{ asset.original_name or asset.filename }}
+    </a>
+    <span class="archive-file-meta">
+      {{ asset.size_bytes | filesize }} &middot; removed {{ asset.trashed_at | relative_time }}
+    </span>
+    <button type="button" class="note-act note-act-del" title="Delete permanently"
+            aria-label="Delete permanently"
+            hx-post="/ui/notes/asset/{{ asset.filename }}/delete"
+            hx-target="#notes-wall" hx-swap="outerHTML">&#10005;</button>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{# The column picker lives up in the page header now (section_notes.html),
+   beside the search -- it is a per-device viewing preference like the search
+   box itself, not a property of the wall's contents, so it does not belong
+   inside the fragment every write re-renders. #}
+{# --------------------------------------------------------------- order #}
+{# "Date" (services/notes.py's default, and the wall's whole interaction
+   model per its own module docstring) alongside "My order" -- hand-arranged
+   via drag, see reorder_note() in the same module. Not shown in the archive:
+   both orderings are wall-only, and _notes_context forces "date" there
+   regardless of this cookie, so a toggle would be lying about what a click
+   on it could even do.
+
+   Plain hx-get links onto /ui/notes/wall (not a form, not a button-driven
+   fetch) carrying ?order= explicitly -- same shape as the Files page's own
+   sort chips (files_pane.html) -- with a JS listener (notes.js) only along
+   for keeping the cookie in step, the same division of labour SORT_COOKIE
+   has in files.js. tag/q ride along the same way posts_body.html's own
+   "Show older posts" link carries them, so switching order mid-filter
+   doesn't silently drop it. #}
+{# One control line: the tag filters on the left, the order toggle pushed to
+   the right end of the same row (the owner asked for exactly this line
+   sharing). Both are wall-only, so the whole row sits behind one
+   archived_view gate; the rail keeps its own tags gate inside it. #}
+{% if not archived_view and not shelf_view %}
+<div class="note-tagline">
+{% if tags %}
+<div class="note-tagrail">
+  <a class="chip{% if not active_tag %} is-active{% endif %}" href="/notes">All</a>
+  {% for tag, count in tags %}
+  {# The active tag's own chip clears the filter instead of re-applying it --
+     otherwise the only way off a tag was the separate "All" chip up front. #}
+  <a class="chip{% if active_tag == tag %} is-active{% endif %}"
+     href="{{ '/notes' if active_tag == tag else '/notes?tag=' + tag }}"
+     {% if active_tag == tag %}title="Clear filter"{% endif %}>#{{ tag }}<span class="chip-badge">{{ count }}</span></a>
+  {% endfor %}
+</div>
+{% endif %}
+{# Updated's next value is computed here rather than passed in from
+   _notes_context: a second click on the ACTIVE chip flips direction
+   (updated -> updated_asc -> updated), same next_dir shape as the Files
+   sort chips (files_pane.html), while a first click from "Date"/"My order"
+   always opens most-recently-updated-first -- the same "a first click on any
+   other key opens in its own default direction" rule _sort_chip_options
+   documents for Files, just inlined here since Updated is the one order
+   value that ever needs it. #}
+{% set updated_active = order in ('updated', 'updated_asc') %}
+{% set updated_next = 'updated_asc' if order == 'updated' else 'updated' %}
+<div class="note-orderpicker" role="group" aria-label="Order">
+  <span class="note-colpicker-label">Order</span>
+  <a class="chip{% if order == 'date' %} is-on{% endif %}" data-note-order="date"
+     href="/notes?order=date{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}"
+     hx-get="/ui/notes/wall?order=date{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}"
+     hx-target="#notes-wall" hx-swap="outerHTML">Date</a>
+  <a class="chip{% if order == 'custom' %} is-on{% endif %}" data-note-order="custom"
+     href="/notes?order=custom{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}"
+     hx-get="/ui/notes/wall?order=custom{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}"
+     hx-target="#notes-wall" hx-swap="outerHTML"
+     title="Drag tiles to rearrange them">My order</a>
+  {# The chip carries the FULL next order value ("updated"/"updated_asc") in
+     its own href/hx-get/data-note-order, same as Date and My order do -- the
+     cookie listener in notes.js just copies whatever data-note-order says,
+     so a toggling chip needs no extra logic there. #}
+  <a class="chip{% if updated_active %} is-on{% endif %}" data-note-order="{{ updated_next }}"
+     href="/notes?order={{ updated_next }}{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}"
+     hx-get="/ui/notes/wall?order={{ updated_next }}{% if active_tag %}&tag={{ active_tag | urlencode }}{% endif %}{% if query %}&q={{ query | urlencode }}{% endif %}"
+     hx-target="#notes-wall" hx-swap="outerHTML"
+     title="Most recently updated first">Updated{% if updated_active
+     %}<span class="files-sort-arrow" aria-hidden="true">{{ '▲' if order == 'updated_asc' else '▼' }}</span>{% endif
+     %}</a>
+</div>
+</div>
+{% endif %}
+
+{% if query or active_tag %}
+<p class="note-filter-line">
+  {{ notes | length }} note{{ '' if notes | length == 1 else 's' }}
+  {% if active_tag %}tagged <strong>#{{ active_tag }}</strong>{% endif %}
+  {% if query %}matching &ldquo;{{ query }}&rdquo;{% endif %}
+</p>
+{% endif %}
+
+{# ------------------------------------------------------------------ tiles #}
+<div class="note-grid">
+  {% for note in notes %}{% include "partials/note_tile.html" %}{% endfor %}
+</div>
+
+{% if not notes %}
+<div class="empty-state empty-state-lg">
+  <span class="nav-icon empty-state-icon" data-icon="note" aria-hidden="true"></span>
+  {% if archived_view %}
+  <strong>Trash is empty.</strong>
+  <p>Deleted notes sit here for {{ retention_days }} days before they're gone for good.</p>
+  {% elif shelf_view %}
+  <strong>Archive is empty.</strong>
+  <p>Notes you put away sit here, off the wall but always searchable -- nothing here ever expires on its own.</p>
+  {% elif query or active_tag %}
+  <strong>Nothing here.</strong>
+  <p>No note matches that filter.</p>
+  {% else %}
+  <strong>Nothing written yet.</strong>
+  <p>The line above is the whole feature. Click it, type a thought, and it lands here.</p>
+  {# Posts to the same route as the "Start a note" line above, rather than
+     duplicating [data-notes-start]/[data-focus-return] -- those two matter
+     to notes.js's own focus-return bookkeeping, and this button and that
+     line can never both matter for it at once: creating a note here means
+     the wall stops being empty, so this whole block (including this button)
+     is gone from the very response that follows. #}
+  <button type="button" class="btn btn-primary empty-state-action"
+          hx-post="/ui/notes/start" hx-target="#notes-wall" hx-swap="outerHTML">
+    Start a note
+  </button>
+  {% endif %}
+</div>
+{% endif %}
+
+{# Said out loud rather than silently absent: a wall that quietly drops notes
+   looks like a wall that lost them. Inside #notes-wall so an htmx swap keeps
+   the count honest. #}
+{% if hidden_by_device %}
+<p class="notes-hidden-note">
+  {{ hidden_by_device }} note{{ '' if hidden_by_device == 1 else 's' }} hidden on this device
+  (#{{ hidden_tags | join(', #') }}).
+  Change it in <a href="/settings">Settings &rarr; This device</a>.
+</p>
+{% endif %}
+
+</div>{# /#notes-wall #}

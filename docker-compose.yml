@@ -1,0 +1,55 @@
+services:
+  lifedash:
+    build:
+      context: .
+      target: runtime
+    image: lifedash:latest
+    container_name: lifedash
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "8080:8080"
+    volumes:
+      # NOTE: this file describes a FRESH install. An existing deployment is
+      # likely its own compose project with its own bind mount -- deploy.sh
+      # builds the image and bounces that project rather than using this file.
+      # Bringing this one up against a host that already runs the app would
+      # start a second container on an empty named volume, which looks exactly
+      # like every note having been deleted.
+      #
+      # Named volume here, not a bind mount: with a remote docker context a
+      # relative bind path resolves against the *local* machine and creates a
+      # bogus directory on the server. It also sidesteps the uid mismatch
+      # between the container's `app` (1000) and a host deploy user.
+      - lifedash_data:/data
+    environment:
+      LIFEDASH_DB_PATH: /data/lifedash.db
+      # Values come from .env when present (compose reads it for ${...} too).
+      # First-boot display name of the owner (the human unassigned devices act as).
+      LIFEDASH_OWNER_NAME: "${LIFEDASH_OWNER_NAME:-Owner}"
+      # First-boot defaults ONLY. Change home location in Settings -> Location;
+      # the DB value wins from then on and these are ignored.
+      LIFEDASH_HOME_LAT: "${LIFEDASH_HOME_LAT:-39.8283}"
+      LIFEDASH_HOME_LON: "${LIFEDASH_HOME_LON:--98.5795}"
+      LIFEDASH_HOME_LABEL: "${LIFEDASH_HOME_LABEL:-Set your location in Settings}"
+      LIFEDASH_HOME_ZIP: "${LIFEDASH_HOME_ZIP:-66952}"
+      LIFEDASH_DEFAULT_RADIUS_MI: "${LIFEDASH_DEFAULT_RADIUS_MI:-50}"
+      LIFEDASH_TZ: "${LIFEDASH_TZ:-America/New_York}"
+      # NWS and NHC want a real contact address here. Put yours.
+      LIFEDASH_USER_AGENT: "${LIFEDASH_USER_AGENT:-LifeDash/1.0 (you@example.com)}"
+      # LIFEDASH_API_TOKEN: unset = open API (LAN-only)
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8080/api/v1/health', timeout=5).status==200 else 1)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  lifedash_data:

@@ -1,0 +1,17 @@
+{# Shared copy for "where is this forecast for" (slice 10F, fix 2). Three
+   renderers used to spell this sentence out themselves -- overview.html's
+   Weather card, weather_hero.html, and the unused daily_forecast_strip.html
+   -- and it drifted: the hero already told "nobody has ever set a location"
+   apart from "a location is set but nobody named it", the other two didn't,
+   so a real forecast for a real, deliberately-picked spot showed the same
+   "Location not set" warning as a install nobody has touched yet. One
+   macro, one wording, however many places show it -- see
+   home_location_state in app/routers/ui.py::_sidebar_context for how the
+   state below gets decided. #}
+{% macro hint(state, css_class="") %}
+{%- if state == "unset" -%}
+<a class="{{ css_class }}" href="/settings#location">Location not set &mdash; set it in Settings &rarr;</a>
+{%- elif state == "unnamed" -%}
+<a class="{{ css_class }}" href="/settings#location">Unnamed location &middot; name it in Settings &rarr;</a>
+{%- endif -%}
+{% endmacro %}

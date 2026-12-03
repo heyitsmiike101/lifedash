@@ -1,0 +1,57 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_projects.html" %}
+{% endblock %}
+
+{% block connect %}
+<ul>
+  <li><strong>An item IS a note</strong> underneath -- everything Notes can
+    do (attachments, history, <code>@claude</code> check-ins) works on a
+    card's own note id with zero extra learning.</li>
+  <li><code>/projects?item=47</code> deep-links a card straight into its
+    editor; pasting that URL (or just <code>#47</code>) into a note or post
+    links it here implicitly.</li>
+  <li>A due or overdue card surfaces on the <strong>Home</strong> page and
+    the sidebar badge, the same hidden-tags courtesy every list extends.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p>Scope: <code>projects: r</code> to read, <code>w</code> to write.
+<a href="/settings#api-keys-panel">Create a key</a> if this install requires
+one.</p>
+<pre><code>curl -s -X POST $BASE/api/v1/projects \
+  -H "Authorization: Bearer $LIFEDASH_KEY" -H 'Content-Type: application/json' \
+  -d '{"name": "Basement remodel", "color": "blue"}'
+
+curl -s -X POST $BASE/api/v1/projects/1/items \
+  -H "Authorization: Bearer $LIFEDASH_KEY" -H 'Content-Type: application/json' \
+  -d '{"title": "Pull permit", "priority": "high"}'
+
+curl -s -X POST $BASE/api/v1/items/1/move \
+  -H "Authorization: Bearer $LIFEDASH_KEY" -H 'Content-Type: application/json' \
+  -d '{"bucket_id": 2}'</code></pre>
+<p>Dates, priority (<code>none low med high urgent</code>), assignee and
+milestone are all <code>PATCH /api/v1/items/{id}</code>. Dependencies:
+<code>POST /api/v1/items/{id}/dependencies {"depends_on": N}</code> --
+refused (409) if it would create a cycle. Read the board as a chart:
+<code>GET /api/v1/projects/{id}/gantt</code>.</p>
+<p><strong>Or use MCP:</strong> <code>lifedash_projects_create</code>,
+<code>lifedash_items_create</code>, <code>lifedash_items_move</code>,
+<code>lifedash_projects_gantt</code> -- same scopes, same server. See
+<a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Command palette, from any page</td></tr>
+    <tr><td><kbd>Alt</kbd>+<kbd>&larr;</kbd> / <kbd>Alt</kbd>+<kbd>&rarr;</kbd></td><td>Move a focused card into the previous/next column on the board</td></tr>
+    <tr><td><kbd>n</kbd></td><td>Quick add a card, on the board (when nothing else has focus)</td></tr>
+    <tr><td><kbd>Shift</kbd>+click a card</td><td>Select it for a bulk move/priority/assign/tag/archive</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close a card's editor, then this drawer</td></tr>
+  </tbody>
+</table>
+{% endblock %}

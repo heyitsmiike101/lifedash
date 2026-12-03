@@ -1,0 +1,37 @@
+{# What a link turned out to be. Replaces the placeholder the renderer emitted.
+
+   Every field here came off somebody else's page, so every field is printed by
+   Jinja's autoescaping and nothing is marked safe. The picture is served from
+   this app's own /preview-image/, never hot-linked: the browser showing a note
+   about a house should not be telling that house's website who is reading it.
+
+   When there is no card -- the site refused a robot, or has no metadata -- this
+   falls back to the link itself, which is exactly what was on screen before. #}
+{# contenteditable="false" on both shapes below: this markup also lands inside
+   the note EDITOR, where the card has to behave as one atomic object rather
+   than as text the caret can wander into. data-link-url is what the serializer
+   reads to write the bare URL back into the markdown. Inert on a tile. #}
+{% if preview and preview.ok and preview.show_card %}
+<a class="link-card" href="{{ url }}" target="_blank" rel="noopener noreferrer"
+   contenteditable="false" data-link-url="{{ url }}" data-link-style="card">
+  {% if preview.image %}
+  <img class="link-card-image" src="/preview-image/{{ preview.image }}" alt="" loading="lazy">
+  {% endif %}
+  <span class="link-card-text">
+    {% if preview.site_name %}<span class="link-card-site">{{ preview.site_name }}</span>{% endif %}
+    <span class="link-card-title">{{ preview.title or url }}</span>
+    {% if preview.description %}
+    <span class="link-card-desc">{{ preview.description }}</span>
+    {% endif %}
+  </span>
+</a>
+{% else %}
+{# The plain form: either there was no card to draw, or there is one and it was
+   turned off from the right-click menu. data-link-can-card says which, so the
+   menu can offer "show the preview" only when there is a preview to show. #}
+<p class="link-card-plain" contenteditable="false" data-link-url="{{ url }}">
+  <a href="{{ url }}" target="_blank" rel="noopener noreferrer"
+     data-link-url="{{ url }}" data-link-style="plain"
+     {% if preview and preview.ok %}data-link-can-card="1"{% endif %}>{{ url }}</a>
+</p>
+{% endif %}

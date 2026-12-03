@@ -1,0 +1,240 @@
+{# THE identity form (slice 15B) -- the one shape both "Edit" on a row and
+   "Add someone" fetch (ui.py's ui_identity_form_edit / ui_identity_form_new),
+   and the one identity_panel.html includes inline after a write. `it` is
+   the identity dict from _agent_table_context, or None for a new one; every
+   difference between the two is a branch in here, never a second form.
+
+   Top to bottom, and nothing else: Name (with the handle under it), API
+   key, Devices, Permissions, Colour, AI agent, Save / Cancel. Delete is on
+   the row, not here.
+
+   Every write is htmx, never a real form submission (this page is served
+   over plain HTTP and a browser interrupts a genuine form post from it).
+   The form's own hx-post is Save; the key and device buttons inside it
+   post to their own routes with hx-include="closest form" so the chart
+   (for a key) or the typed device name travels with them. On a NEW
+   identity those buttons have no id to post to yet, so they post to the
+   create route with an `action` and it creates the identity on the way
+   (see ui_create_actor). #}
+{% set a = it.actor if it else none %}
+{% set key = it.key if it else none %}
+{% set scopes = key.scopes if key else {} %}
+<form class="settings-form identity-form" data-identity-form="{{ a.id if a else '' }}"
+      hx-post="{{ '/ui/settings/actors/' ~ a.id ~ '/edit' if a else '/ui/settings/actors' }}"
+      hx-target="#agents-table" hx-swap="innerHTML">
+  {# A 4xx reply lands here (app.js swaps it in; htmx itself never swaps
+     an error), so a bad handle or a taken one reads as a sentence next to
+     the field rather than nothing happening. #}
+  <div data-identity-error>{% if form_error %}<p class="settings-error">{{ form_error }}</p>{% endif %}</div>
+
+  {# 1. Name. The handle shows under it: on a NEW identity it is derived
+     live from the name (hx-get on every pause in typing, see
+     ui_identity_suggest_handle -- server-side because the clash suffix
+     needs the database) and only becomes a field if "edit" is clicked; on
+     an existing one it is only ever shown, never auto-changed -- 15A's
+     update_actor keeps @handle through a rename on purpose, since every
+     @mention and inbox row is keyed by it, and this form must not fight
+     that. The owner's handle is locked outright. #}
+  <div class="form-row">
+    <label class="wide">Name
+      <input type="text" name="display_name" value="{{ a.display_name if a else '' }}" maxlength="120"
+             autocomplete="off" placeholder="Research Scout" required
+             {% if not a %}
+             hx-get="/ui/settings/actors/suggest-handle" hx-trigger="input changed delay:250ms"
+             hx-target="#identity-handle-preview" hx-swap="innerHTML"
+             {% endif %}>
+    </label>
+  </div>
+  <div class="identity-handle-row">
+    <span class="identity-handle" data-handle-shown>@<span id="identity-handle-preview">{{ a.handle if a else '' }}</span></span>
+    {% if a and it.is_owner %}
+    <span class="field-hint-label">The owner's handle can't change</span>
+    {% else %}
+    <label class="identity-handle-field" hidden data-handle-field>
+      <span class="field-hint-label">Handle</span>
+      <input type="text" name="handle" value="" maxlength="32" autocomplete="off"
+             pattern="[a-z0-9_-]{2,32}" aria-label="Handle" data-handle-input>
+    </label>
+    <button type="button" class="btn btn-secondary btn-small" data-handle-edit>edit</button>
+    {% endif %}
+  </div>
+
+  {# 2. API key -- one row. No key: Create key. Has one: prefix, last used,
+     Regenerate + Revoke (each two clicks, armed then confirmed -- both
+     stop the key an agent is holding). The plaintext, when this reply
+     just minted one, is rendered right here, once (api_key_created.html;
+     this app stores only the hash). There is no key name any more: the
+     key is named by its owner. #}
+  <div class="identity-section">
+    <span class="field-hint-label">API key</span>
+    <div class="identity-key-row">
+      {% if key %}
+      <code>{{ key.prefix }}…</code>
+      <span class="identity-key-used">{% if key.last_used_at %}last used {{ key.last_used_at | relative_time }}{% else %}never used{% endif %}</span>
+      <button type="button" class="btn btn-secondary" data-arm="identity-rotate-{{ a.id }}">Regenerate</button>
+      <button type="button" class="btn btn-secondary identity-arm-go" data-arm-go="identity-rotate-{{ a.id }}"
+              hx-post="/ui/settings/api-keys" hx-vals='{"actor_handle": "{{ a.handle }}"}'
+              hx-include="closest form" hx-target="#agents-table" hx-swap="innerHTML" hidden>
+        Replace the key &mdash; sure?
+      </button>
+      <button type="button" class="btn btn-secondary" data-arm="identity-revoke-{{ key.id }}">Revoke</button>
+      <button type="button" class="btn btn-secondary identity-arm-go" data-arm-go="identity-revoke-{{ key.id }}"
+              hx-post="/ui/settings/api-keys/{{ key.id }}/revoke"
+              hx-target="#agents-table" hx-swap="innerHTML" hidden>
+        Revoke it &mdash; sure?
+      </button>
+      {% elif a %}
+      <span class="identity-key-none">No key</span>
+      <button type="button" class="btn btn-secondary"
+              hx-post="/ui/settings/api-keys" hx-vals='{"actor_handle": "{{ a.handle }}"}'
+              hx-include="closest form" hx-target="#agents-table" hx-swap="innerHTML">Create key</button>
+      {% else %}
+      <span class="identity-key-none">No key</span>
+      <button type="button" class="btn btn-secondary"
+              hx-post="/ui/settings/actors" hx-vals='{"action": "create_key"}'
+              hx-include="closest form" hx-target="#agents-table" hx-swap="innerHTML">Create key</button>
+      {% endif %}
+    </div>
+    {% if plaintext and a and open_actor_id == a.id %}
+    {% include "partials/api_key_created.html" %}
+    {% endif %}
+  </div>
+
+  {# 3. Devices -- a chip per assigned device with an x, and one box to
+     assign the next: free text with a datalist of every name this install
+     has seen (this browser's own first, marked), because a device that
+     has only ever browsed leaves no trace for known_device_names to find.
+     A name that belongs to someone else moves here, and the reply says
+     whose it was. Enter in the box submits the form, and Save assigns a
+     typed name too, so either gesture does what it looks like. #}
+  <div class="identity-section">
+    <span class="field-hint-label">Devices</span>
+    <div class="identity-devices">
+      {% if a %}
+      {% for d in it.devices %}
+      <span class="chip chip-static identity-device-chip">{{ d }}
+        <button type="button" class="identity-device-x" aria-label="Unassign {{ d }}"
+                hx-post="/ui/settings/actors/{{ a.id }}/devices/unassign" hx-vals='{"device": {{ d | tojson }}}'
+                hx-target="#agents-table" hx-swap="innerHTML">&times;</button>
+      </span>
+      {% endfor %}
+      {% endif %}
+      <span class="identity-device-add">
+        <input type="text" name="device" list="identity-known-devices" value="" maxlength="60"
+               autocomplete="off" placeholder="Assign a device" aria-label="Device name">
+        <datalist id="identity-known-devices">
+          {% for d in known_devices if not (a and d in it.devices) %}
+          <option value="{{ d }}">{% if d == this_device %}this device{% endif %}</option>
+          {% endfor %}
+        </datalist>
+        {% if a %}
+        <button type="button" class="btn btn-secondary"
+                hx-post="/ui/settings/actors/{{ a.id }}/devices" hx-include="closest form"
+                hx-target="#agents-table" hx-swap="innerHTML">Assign</button>
+        {% else %}
+        <button type="button" class="btn btn-secondary"
+                hx-post="/ui/settings/actors" hx-vals='{"action": "assign_device"}'
+                hx-include="closest form" hx-target="#agents-table" hx-swap="innerHTML">Assign</button>
+        {% endif %}
+      </span>
+    </div>
+    {% if device_notice and a and open_actor_id == a.id %}
+    <p class="field-hint identity-device-notice">{{ device_notice }} &mdash; it acts as {{ a.display_name }} now.</p>
+    {% elif this_device %}
+    <p class="field-hint">This browser is "{{ this_device }}". A device acts as whoever it's assigned to; an unassigned one is the owner.</p>
+    {% else %}
+    <p class="field-hint">Name this browser under Settings &rarr; This device to assign it. An unassigned device is the owner.</p>
+    {% endif %}
+  </div>
+
+  {# 4. Permissions -- the chart, exactly as asked: a resource per row,
+     Read and Write columns. These are the key's scopes. Ticking Write
+     ticks Read (app.js; a write scope already implies read in
+     services/api_keys.py::allows, so the chart never shows a state the
+     server would treat differently). Create key / Regenerate mint with
+     it, and Save applies it to an existing key in place
+     (api_keys.set_scopes) -- `perms_present` tells the edit route the
+     chart was on the form, so an absent box means unticked. #}
+  <div class="identity-section">
+    <input type="hidden" name="perms_present" value="1">
+    <table class="identity-perms" aria-label="Permissions">
+      <thead>
+        <tr><th scope="col" class="identity-perms-what">Permissions</th><th scope="col">Read</th><th scope="col">Write</th></tr>
+      </thead>
+      <tbody>
+        {% for resource in api_key_resources %}
+        {% set s = scopes.get(resource) %}
+        <tr>
+          <th scope="row">{{ resource | capitalize }}</th>
+          <td><input type="checkbox" name="{{ resource }}_r" value="1" data-perm-read
+                     aria-label="{{ resource | capitalize }}: read" {% if s in ('r', 'w', 'rw') %}checked{% endif %}></td>
+          <td><input type="checkbox" name="{{ resource }}_w" value="1" data-perm-write
+                     aria-label="{{ resource | capitalize }}: write" {% if s in ('w', 'rw') %}checked{% endif %}></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if key %}
+    <p class="field-hint">What the key may do. Save applies a change to the current key; the key itself stays the same.</p>
+    {% else %}
+    <p class="field-hint">What the key may do, once there is one &mdash; Create key uses these. In the UI, everyone can do everything.</p>
+    {% endif %}
+  </div>
+
+  {# 5. Colour -- THE SAME swatch buttons as the note editor
+     (note_editor_modal.html's [data-note-color-pick]) and the projects
+     compose form (projects_body.html's [data-project-color-pick]), not a
+     third implementation of radio circles: The owner -- "Colours should follow
+     the same selection as other colour pickers such as notes and
+     projects." This form is a real htmx Save submit, same as the projects
+     composer, so the click only has to repaint the swatch state and the
+     avatar preview and update a hidden `color` input; the actual write
+     rides Save (wireIdentityColorPicker, app.js). The literal avatar it
+     becomes is still rendered next to it (14D's own fix for "I don't
+     understand what the color is for").
+
+     `note_colors` is already the exact palette clean_color() enforces for
+     an Actor (services/notes.py::NOTE_COLORS -- actors_svc.create_actor /
+     update_actor both run a colour through it), so there is no wider
+     "identity" palette to reconcile here; the guard below is only for a
+     row a hand-edited database left with something clean_color would
+     never write today. Such a colour still renders on the avatar as-is
+     (the `note-color-<name>` CSS class works for any name), just with no
+     swatch shown pressed -- Save snaps it onto the palette like any other
+     edit, because update_actor's own clean_color call doesn't know or
+     care how the value got there. #}
+  <div class="form-row agent-color-row">
+    <div class="agent-color-field-wrap">
+      <span class="field-hint-label">Colour</span>
+      <span class="agent-color-field">
+        <span class="post-avatar agent-color-preview{% if a and a.color %} note-color-{{ a.color }}{% endif %}"
+              data-color-preview>{{ a.display_name[:1] | upper if a else '?' }}</span>
+        <input type="hidden" name="color" value="{{ a.color if a and a.color else '' }}" data-identity-color-input>
+        <span class="note-color-pick" role="group" aria-label="{{ (a.handle ~ "'s colour") if a else 'colour' }}"
+              data-identity-color-pick>
+          <button type="button" class="note-color-dot is-none{% if not (a and a.color) %} is-on{% endif %}"
+                  title="No colour" aria-label="No colour"
+                  aria-pressed="{{ 'true' if not (a and a.color) else 'false' }}" data-identity-color=""></button>
+          {% for c in note_colors %}
+          <button type="button" class="note-color-dot note-color-{{ c }}{% if a and a.color == c %} is-on{% endif %}"
+                  title="{{ c | capitalize }}" aria-label="{{ c | capitalize }}"
+                  aria-pressed="{{ 'true' if a and a.color == c else 'false' }}"
+                  data-identity-color="{{ c }}"></button>
+          {% endfor %}
+        </span>
+      </span>
+      <p class="field-hint">The avatar on its posts, reactions and project assignee chips.</p>
+    </div>
+  </div>
+
+  {# 6. AI agent -- one checkbox, and this is the only thing it does. #}
+  <label class="checkbox-label">
+    <input type="checkbox" name="is_agent" value="1" {% if it and it.is_agent %}checked{% endif %}>
+    Show the AI agent badge on this identity's posts
+  </label>
+
+  <div class="form-actions">
+    <button type="submit" class="btn btn-primary">Save</button>
+    <button type="button" class="btn btn-secondary" data-identity-cancel>Cancel</button>
+  </div>
+</form>

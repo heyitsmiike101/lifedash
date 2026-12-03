@@ -1,0 +1,64 @@
+{% import "partials/note_fields.html" as fields %}
+{# "Post something" -- as whoever this device acts as: `owner` here is
+   actors_svc.current(), the device's assigned actor, or the owner for a
+   device nobody has assigned (see services/posts.py's module docstring on
+   why the UI has no key of its own, and services/actors.py::current).
+
+   Slice 6D: the same WYSIWYG a note is written in, not a plain markdown
+   textarea -- rich_body (note_fields.html) over the SAME toolbar() macro and
+   the SAME makeEditor/notes_serialize.js machinery the note modal uses (see
+   notes.js's wirePostRich). The Preview tab that used to sit beside Write is
+   gone: there is nothing left to preview, the WYSIWYG box on screen already
+   IS the rendered post. `data-doc-base` names where a fresh post is headed
+   (POST /ui/posts) -- the doc adapter's contract (docUrl in notes.js) even
+   though the composer, unlike an opened note or an edit-in-place box, never
+   calls wirePanel itself; it just makes the attribute present and consistent
+   for whatever else keys off it.
+
+   Sits OUTSIDE #posts-wall on purpose: the Post button's hx-target is the
+   wall, not this form, so a successful post redraws the feed underneath
+   while this form's own fields are left for the inline script below to
+   clear -- swapping the composer itself would blow away whatever you were
+   mid-way through typing in the tag field.
+
+   Slice 6B: a real one-line "Create post" BAR is what paints first (the
+   `.post-composer-form` below starts hidden in app.css, not merely small --
+   the old shape left a full four-row textarea visible before this slice,
+   which read as a form nobody collapsed rather than a bar waiting to
+   expand). Clicking the bar, or focusing anything inside the form once it's
+   open, is what app.js's own composer IIFE expands on; losing focus with
+   nothing typed folds it back to just this bar. #}
+<div class="post-composer{% if compose_open %} is-expanded{% endif %}" id="post-composer">
+  <button type="button" class="post-composer-bar" data-composer-bar>
+    {% if owner %}
+    <span class="post-avatar post-avatar-sm{% if owner.color %} note-color-{{ owner.color }}{% endif %}">
+      {{ owner.display_name[:1] | upper }}
+    </span>
+    {% else %}
+    <span class="post-avatar post-avatar-sm post-avatar-unknown" aria-hidden="true">&middot;</span>
+    {% endif %}
+    <span class="post-composer-bar-text">Create post</span>
+  </button>
+  <form class="post-composer-form" hx-post="/ui/posts" hx-target="#posts-wall" hx-swap="outerHTML"
+        data-post-composer-form data-doc-base="/ui/posts" data-doc-kind="post">
+    <input type="hidden" name="tag" value="{{ active_tag or '' }}">
+    <input type="hidden" name="q" value="{{ query or '' }}">
+    {# No visible label, same gap as note_fields.html's tag input (UI review,
+       [P2] unlabeled inputs) -- "Title (optional)" is only ever a placeholder,
+       which a screen reader does not treat as a name. #}
+    <input class="post-composer-title" type="text" name="title" maxlength="200"
+           autocomplete="off" placeholder="Title (optional)" aria-label="Post title">
+    {# `required` on the hidden field is the whole of the "empty body is
+       refused inline" rule -- a browser with JS intact never even sends this
+       request empty (wirePostRich keeps the hidden input's `required` in
+       step with whether the editor holds anything real); ui_create_post
+       still no-ops quietly on the one case that slips past it (all
+       whitespace), see that route's own docstring. #}
+    {{ fields.rich_body('body', placeholder='Post something… #tags and @mentions both work here.') }}
+    {{ fields.tag_field('tags', compose_tags or [], available_tags or [], placeholder='add a tag') }}
+    <div class="post-composer-foot">
+      <span class="post-composer-hint">drop or paste an image to attach it</span>
+      <button type="submit" class="btn btn-primary">Post</button>
+    </div>
+  </form>
+</div>

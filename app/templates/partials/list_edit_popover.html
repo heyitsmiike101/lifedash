@@ -1,0 +1,23 @@
+{# The single per-board edit popover -- right-click or long-press an item row
+   (files.js:558-593's own pattern) opens this, positioned at the pointer by
+   lists.js and pointed at whatever item id it was opened on
+   (data-list-edit-popover's own data-item attribute). Rename always; the
+   category picker only makes sense for shopping. #}
+<div class="list-popover list-edit-popover" data-list-edit-popover hidden role="dialog" aria-label="Edit item">
+  <input type="text" class="list-edit-name" data-list-edit-name autocomplete="off" aria-label="Item name">
+  {% if board.kind == "shopping" %}
+  <label class="list-popover-label" for="list-edit-category">Category</label>
+  <select class="list-edit-category" data-list-edit-category id="list-edit-category">
+    {% for c in categories %}
+    <option value="{{ c }}">{{ c }}</option>
+    {% endfor %}
+    <option value="__new__">New category…</option>
+  </select>
+  <input type="text" class="list-edit-category-new" data-list-edit-category-new hidden
+         placeholder="Category name" autocomplete="off">
+  {% endif %}
+  <div class="list-popover-foot">
+    <button type="button" class="btn btn-primary" data-list-edit-save>Save</button>
+    <button type="button" class="btn btn-danger" data-list-edit-delete>Delete</button>
+  </div>
+</div>

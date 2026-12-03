@@ -1,0 +1,15 @@
+{# One shopping category, its unchecked items (checked ones for
+   strike_in_place stay in here too -- board_view only pulls them out for
+   move_bottom, see services/lists.py). Its own SortableJS scope: dragging
+   between categories is not how a category changes here (that's the
+   right-click/long-press edit popover) so each group is its own drag group,
+   never "board", and a drop never crosses into another one. #}
+<div class="list-category-group" data-list-group="{{ g.category }}">
+  <h2 class="list-category-heading">{{ g.category }}</h2>
+  <ul class="list-item-list" data-list-sortable data-list-scope="cat-{{ g.category }}">
+    {# g['items'], not g.items -- see list_section.html's own note on why. #}
+    {% for item in g['items'] %}
+      {% include "partials/list_item_row.html" %}
+    {% endfor %}
+  </ul>
+</div>

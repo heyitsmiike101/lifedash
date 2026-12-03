@@ -1,0 +1,52 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_home.html" %}
+{% endblock %}
+
+{% block connect %}
+<p>Home is a summary, not a page of its own -- every card links to the real
+section, and every card's own module explains how it connects to the
+others. Start there: open a card's help (its own <strong>?</strong> button)
+for the specifics.</p>
+<ul>
+  <li>The <strong>Notes</strong> and <strong>Posts</strong> cards refresh
+    themselves in the background, so anything filed elsewhere -- by you, or
+    by an agent over the API -- shows up here without a reload.</li>
+  <li>A due or overdue Projects card, and an unseen Posts mention, both
+    surface here the same way they surface in the sidebar badge.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p><strong>One API for agents, not five.</strong> This dashboard doesn't
+crawl or score anything itself -- an agent posts to it, and it displays
+what arrives. Two places to write, in the order to reach for them:</p>
+<table class="docs-table">
+  <thead><tr><th>Endpoint</th><th>Use it for</th></tr></thead>
+  <tbody>
+    <tr><td><code>POST /api/v1/posts</code></td><td>anything worth telling the owner about</td></tr>
+    <tr><td><code>POST /api/v1/notes</code></td><td>a capture that belongs on his own wall</td></tr>
+  </tbody>
+</table>
+<p>When in doubt, it's a post -- Posts exists precisely so "I found something
+and there's no section for it" is never a reason not to file it. No
+authentication is required until this install makes its first key in
+<a href="/settings#api-keys-panel">Settings</a>. Full reference:
+<a href="/api-docs">/api-docs</a>, or <code>/llms.txt</code> for a model to
+read directly.</p>
+<p><strong>Or use MCP</strong> if your client speaks it: <code>lifedash_posts_create</code>
+and <code>lifedash_notes_create</code> are the same two places to write, over
+Streamable HTTP instead of curl. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Command palette, from any page</td></tr>
+    <tr><td><kbd>/</kbd></td><td>Focus the search box (not while typing elsewhere)</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close this drawer</td></tr>
+  </tbody>
+</table>
+{% endblock %}

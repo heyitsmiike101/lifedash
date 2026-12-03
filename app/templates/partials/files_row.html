@@ -1,0 +1,67 @@
+{# One entry, rendered once for every view. The data-* attributes are what the
+   context menu and the filter read -- neither has any other source of truth
+   about what was clicked, and reading the DOM text would break the first time
+   a filename contained something that looks like markup.
+
+   data-name is lowercased into data-key so the filter compares without doing
+   toLowerCase() 604 times per keystroke. #}
+<a class="file-entry{% if entry.is_dir %} is-dir{% endif %}{% if entry.is_link %} is-link{% endif %}{% if entry.is_hidden %} is-hidden{% endif %}{% if column is defined and column.open_child == entry.rel_path %} is-open{% endif %}"
+   role="listitem" tabindex="0" draggable="true"
+   data-path="{{ entry.rel_path }}"
+   data-name="{{ entry.name }}"
+   data-key="{{ entry.name | lower }}"
+   data-is-dir="{{ '1' if entry.is_dir else '0' }}"
+   data-is-zip="{{ '1' if entry.is_zip else '0' }}"
+   data-is-image="{{ '1' if entry.is_image else '0' }}"
+   data-hidden="{{ '1' if entry.is_hidden else '0' }}"
+   data-size="{{ entry.size or 0 }}"
+   data-modified="{{ entry.modified.timestamp() | int if entry.modified else 0 }}"
+   {% if entry.is_dir and not entry.is_link %}
+   href="/files?path={{ entry.rel_path | urlencode }}{{ host_q }}"
+   hx-get="/ui/files/list?path={{ entry.rel_path | urlencode }}{{ host_q }}"
+   hx-target="#files-pane" hx-swap="outerHTML"
+   hx-push-url="/files?path={{ entry.rel_path | urlencode }}{{ host_q }}"
+   {% elif not entry.is_dir %}
+   href="/ui/files/download?path={{ entry.rel_path | urlencode }}"
+   {% else %}
+   {# A reparse point. Shown so the folder isn't a lie, never followed: the
+      NAS resolves it server-side, where our path checks can't reach. #}
+   href="#" aria-disabled="true"
+   {% endif %}>
+  {# Rendered on every row, always -- CSS is what shows it, only while the
+     pane carries .is-selecting (app.css, near the other .files- rules).
+     files.js owns `checked` itself (setEntrySelected) rather than letting the
+     browser's own click-toggles-a-checkbox behaviour run: a click on this row
+     in select mode is caught in the capture phase before it reaches this
+     input or the <a> around it, precisely so it toggles selection instead of
+     navigating -- see files.js's own comment on why that has to be capture,
+     not bubble. tabindex="-1" keeps Tab moving row to row, not row-then-box. #}
+  <input type="checkbox" class="file-select-check" data-file-select
+         tabindex="-1" aria-hidden="true">
+  {# Emoji, like every other icon in this app. There is no icon font loaded
+     and adding one for six glyphs would be a webfont request per page. Kept
+     in the DOM even for an image (just `hidden`), not left out entirely --
+     the thumbnail's own onerror below un-hides it, so a corrupt file or a
+     NAS hiccup falls back to the same icon every other file type gets rather
+     than a broken-image glyph the browser draws itself. #}
+  <span class="file-icon" aria-hidden="true"{% if entry.is_image %} hidden{% endif %}>{{ '📁' if entry.is_dir else ('🗜️' if entry.is_zip else '📄') }}</span>
+  {% if entry.is_image %}
+  {# size=24 in list view (the icon column), size=160 for a grid tile -- the
+     two this page actually renders; app.css sizes the box the same either
+     way via .file-thumb / .files-view-grid .file-thumb. `v` is the file's
+     own mtime: see /ui/files/thumb's own docstring for why the URL has to
+     change when the file does, not just the server-side cache key. #}
+  <img class="file-thumb" loading="lazy" decoding="async" alt=""
+       src="/ui/files/thumb?path={{ entry.rel_path | urlencode }}{{ host_q }}&size={{ 160 if (view is defined and view == 'grid') else 24 }}&v={{ entry.modified.timestamp() | int if entry.modified else 0 }}"
+       onerror="this.hidden=true; var i=this.previousElementSibling; if (i) i.hidden=false;">
+  {% endif %}
+  <span class="file-name">{{ entry.name }}</span>
+  <span class="file-meta">
+    {% if entry.is_link %}<span class="file-link-note">link</span>
+    {% elif not entry.is_dir and entry.size is not none %}<span class="file-size">{{ entry.size | filesize }}</span>{% endif %}
+    {% if entry.modified %}<span class="file-when">{{ entry.modified | file_date }}</span>{% endif %}
+  </span>
+  {% if entry.is_dir and not entry.is_link %}
+  <span class="file-chevron" aria-hidden="true">›</span>
+  {% endif %}
+</a>

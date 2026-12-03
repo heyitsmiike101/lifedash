@@ -1,0 +1,25 @@
+{# The single per-board "delete this section" popover -- opened by
+   lists.js's wireSectionDeletePopover when any section's "x" is clicked
+   (files.js:558-593's own positioning pattern, same as list_edit_popover.html).
+   Offers "move items to..." (the service already supports move_items_to,
+   see app/services/lists.py:213) since items otherwise always fall through
+   to sectionless -- audit finding b-P3. The <select>'s own options are every
+   OTHER section on the board; lists.js hides whichever one matches the
+   section currently being deleted. #}
+<div class="list-popover list-section-delete-popover" data-list-section-delete-popover hidden
+     role="dialog" aria-label="Delete section">
+  <p class="list-popover-confirm" data-list-section-delete-confirm></p>
+  <div class="list-popover-row list-popover-col">
+    <label class="list-popover-label" for="list-section-delete-target">Move its items to</label>
+    <select class="list-edit-category" id="list-section-delete-target" data-list-section-delete-target>
+      <option value="">No section</option>
+      {% for s in sections %}
+      <option value="{{ s.id }}" data-section-id="{{ s.id }}">{{ s.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="list-popover-foot">
+    <button type="button" class="btn btn-secondary" data-list-section-delete-cancel>Cancel</button>
+    <button type="button" class="btn btn-danger" data-list-section-delete-confirm-go>Delete section</button>
+  </div>
+</div>

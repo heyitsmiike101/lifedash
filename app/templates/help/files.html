@@ -1,0 +1,42 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_files.html" %}
+{% endblock %}
+
+{% block connect %}
+<ul>
+  <li><strong>Notes' own attachments</strong> live on this app's storage, not
+    on the NAS -- Files and a note's paperclip are two separate places
+    files can live, on purpose (see "Files -- not an API" below).</li>
+  <li>A fileshare login is configured in <strong>Settings &rarr; Fileshare
+    login</strong>; "Test connection" is what fills in the Share picker
+    here.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p><strong>There is no <code>/api/v1</code> surface for Files, on purpose.</strong>
+The credentials live in Settings, the page talks to the SMB share directly,
+and an agent that wants a file on the NAS should be told where to put it
+(a path, over whatever already reaches that share) rather than handed a
+write endpoint on this dashboard.</p>
+<p>If what you actually want is to tell the owner about a file, or hand them one
+to look at, post about it or attach it to a note instead --
+<code>POST /api/v1/posts</code> or <code>POST /api/v1/notes</code>, then
+<code>POST /ui/notes/upload</code> (multipart, field <code>file</code>) for
+an inline image.</p>
+<p><strong>Or use MCP:</strong> same story -- there are no <code>lifedash_files_*</code>
+tools either, for the same reason. Use <code>lifedash_posts_create</code> or
+<code>lifedash_notes_create</code> instead. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Command palette, from any page</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close a context menu, then the preview overlay, then this drawer</td></tr>
+  </tbody>
+</table>
+{% endblock %}

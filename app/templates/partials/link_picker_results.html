@@ -1,0 +1,24 @@
+{# The Linked panel's "+ Link to..." search hits (see ui.py::ui_links_picker).
+   One button per hit, each an hx-post straight to /ui/links -- picking a
+   result both makes the link and re-renders the panel that opened this
+   search, one round trip, no separate "confirm" step.
+
+   role="option" + a stable id per row (12E): app.js's own linked-panel
+   keyboard handler walks these with Up/Down and stamps the highlighted one's
+   id onto the combobox input's aria-activedescendant, and stamps
+   "is-active" on the first one right after this fragment lands (see its own
+   htmx:afterSettle listener) so a result is always highlighted the instant
+   it's possible to press Enter. #}
+{% if q and not results %}
+<p class="linked-panel-empty">No matches.</p>
+{% else %}
+{% for row in results %}
+<button type="button" class="linked-panel-pick" role="option"
+        id="linked-panel-opt-{{ src_kind }}-{{ src_id }}-{{ loop.index0 }}"
+        aria-label="{{ row.kind }}: {{ row.title }}"
+        hx-post="/ui/links" hx-target="#linked-panel-{{ src_kind }}-{{ src_id }}" hx-swap="outerHTML"
+        hx-vals='{"src_kind": "{{ src_kind }}", "src_id": {{ src_id }}, "dst_kind": "{{ row.kind }}", "dst_id": {{ row.id }}}'>
+  <span class="linked-panel-pick-kind">{{ row.kind }}</span> {{ row.title }}
+</button>
+{% endfor %}
+{% endif %}

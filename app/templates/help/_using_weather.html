@@ -1,0 +1,62 @@
+<p>
+  A forecast for your home location, plus NHC hurricane tracking. The banner
+  at the top only appears once an active storm's assessed threat crosses the
+  level you've set — most days there's nothing to see.
+</p>
+<ul>
+  <li><strong>Closest approach</strong> is measured from your home location,
+    using the NHC's own track-error-adjusted distance, not a straight line
+    to wherever the storm happens to be right now.</li>
+  <li><strong>Basins</strong> — in Settings you can check East coast
+    (Atlantic) and/or West coast (Pacific, including Central Pacific) to
+    additionally watch a coast you don't live on. Your home coast always
+    shows regardless. Checking a basin doesn't change how "close" is
+    measured — a storm on a basin you're only watching still reads as
+    honestly far, because distance is still from home.</li>
+  <li><strong>"Watching"</strong> is the list of developing systems below the
+    map — invests and disturbances that don't have a track yet, so there's no
+    closest-approach number for them, just an area and a chance of
+    development. Once one gets a track and a name it graduates into a proper
+    storm card above.</li>
+  <li>The badge next to the page's own heading is always a button that says
+    when the storm feed was last fetched ("updated 14m ago · refresh") and
+    fetches again on a click. Once that copy's TTL has passed it says so
+    instead ("data from 2h ago · refresh") — and a reload on its own repaints
+    it with fresh numbers once the fetch behind the scenes catches up, no
+    extra click needed. If NOAA is unreachable when you click it, the page
+    keeps showing the last data it has and says so ("refresh failed · still
+    showing 2h ago · refresh") rather than showing nothing, and a click
+    refreshes the storm cards and the Watching panel along with the
+    timestamp, not just the badge itself.</li>
+  <li><strong>Track, cone &amp; models</strong> — each storm card draws one
+    dark map with NHC's own forecast products and the computer models
+    together. Underneath, in order: the forecast cone (where the center may
+    go, not where the winds reach), the current wind field (34, 50 and 64
+    knots in yellow, orange and red), watches and warnings as thick lines
+    along the coast (red hurricane warning, pink hurricane watch, blue
+    tropical-storm warning, yellow tropical-storm watch) and the past track
+    as dots coloured by strength. On top: a coloured line per computer model,
+    each from that model's latest complete run (hover or tap a line to name
+    it), and NHC's official track in white with D, S, H or M markers (depression, storm,
+    hurricane, major hurricane) and day labels. Tick boxes under the map
+    turn the cone, warnings, wind field, past track and models off or on; the GEFS ensemble
+    members and the statistical aids start hidden. The models are guidance,
+    not the forecast: the official track is the forecast, and a model
+    running far from it is information about uncertainty, not a prediction.
+    When the map draws the cone, wind field or past track, NHC's own pictures
+    of those three are left out of the graphics row below (the rest stay);
+    if a layer can't be loaded, NHC's picture is shown instead. Each layer is
+    optional: a missing one just isn't drawn, and the first time a storm
+    appears its layers load in the background, so they show up on the next
+    page load.</li>
+  <li><strong>Alerts</strong> — each active NWS alert expands for the full
+    text: what it means, what to do, and when it starts and ends. Multiple
+    alerts sort worst-first, then soonest-first within the same severity.
+    The single worst one also shows as a chip on the homepage, linking
+    straight to the list.</li>
+  <li><strong>Radar</strong> follows whichever location the page is showing
+    — home, or a ZIP you looked up — because the station comes from that
+    spot's own NWS gridpoint, not a fixed one.</li>
+  <li><strong>Hourly</strong> shows the next 12 hours at a glance, with
+    "Show 48 hours" underneath for the full hour-by-hour detail.</li>
+</ul>

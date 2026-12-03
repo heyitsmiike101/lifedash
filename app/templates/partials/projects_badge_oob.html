@@ -1,0 +1,25 @@
+{# The sidebar's Projects badge, as its own OOB swap -- appended to every
+   board body render (_projects_response, ui.py) so the rail's overdue count
+   moves in the SAME swap a card's completion/reschedule/delete does, rather
+   than waiting on the next full navigation (see _badges' own docstring in
+   ui.py for why that was stale). Same shape as posts_badge_oob.html (slice
+   14B) -- kept as its own tiny partial for the same reason that
+   one is: `_sidebar_oob.html` loops every nav section and needs
+   `nav_sections` in its context, a per-write board render has no other
+   reason to pay for.
+
+   `overdue` is computed by the caller with projects_svc.overdue(session,
+   hidden_tags=...) -- the SAME call _badges() itself makes, so a full render
+   and an OOB swap can never disagree about what counts as overdue or which
+   hidden tags drop a card from the count. The count is GLOBAL (every board,
+   not just the one open here), matching what the sidebar has always shown.
+
+   NOT fully live: this only rides along on a write to the board that's open
+   right now (or that board's own pulse refetch, which only fires when THAT
+   board's own item fingerprint moved). A card going overdue purely because
+   midnight passed, or an overdue card being closed out on a DIFFERENT board
+   than the one open in this tab, moves the true count without moving this
+   swap -- see _projects_response's own docstring for why that gap is left
+   alone rather than chased with a timer. #}
+<span id="sidebar-badge-projects" hx-swap-oob="true"
+      class="badge{% if not overdue %} badge-empty{% endif %}">{{ overdue if overdue else '' }}</span>

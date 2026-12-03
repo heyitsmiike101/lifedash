@@ -1,0 +1,71 @@
+{# The gear button's popover -- kind, what a check does, colour, archive,
+   delete. One sentence per completed-action option (the owner's own spec: "only
+   from a settings button top-right"), never a second place to set these. #}
+<div class="list-popover" data-list-settings-popover hidden role="dialog" aria-label="List settings">
+  <div class="list-popover-row">
+    <span class="list-popover-label">Kind</span>
+    <label><input type="radio" name="kind" value="todo" data-list-kind-radio
+           hx-post="/ui/lists/{{ board.id }}/settings" hx-trigger="change"
+           hx-target="#list-board" hx-swap="outerHTML"
+           {% if board.kind == "todo" %}checked{% endif %}> To-do</label>
+    <label><input type="radio" name="kind" value="shopping" data-list-kind-radio
+           hx-post="/ui/lists/{{ board.id }}/settings" hx-trigger="change"
+           hx-target="#list-board" hx-swap="outerHTML"
+           {% if board.kind == "shopping" %}checked{% endif %}> Shopping</label>
+  </div>
+
+  <div class="list-popover-row list-kind-note" data-list-kind-note hidden>
+    <span data-list-kind-text></span>
+    <button type="button" class="btn btn-primary" data-list-kind-go>Switch</button>
+    <button type="button" class="btn btn-secondary" data-list-kind-cancel>Cancel</button>
+  </div>
+
+  <div class="list-popover-row list-popover-col">
+    <span class="list-popover-label">When an item is checked</span>
+    <label><input type="radio" name="completed_action" value="move_bottom"
+           hx-post="/ui/lists/{{ board.id }}/settings" hx-trigger="change"
+           hx-target="#list-board" hx-swap="outerHTML"
+           {% if board.completed_action == "move_bottom" %}checked{% endif %}>
+      Grey it out and move it to the bottom.</label>
+    <label><input type="radio" name="completed_action" value="strike_in_place"
+           hx-post="/ui/lists/{{ board.id }}/settings" hx-trigger="change"
+           hx-target="#list-board" hx-swap="outerHTML"
+           {% if board.completed_action == "strike_in_place" %}checked{% endif %}>
+      Check it and strike it, right where it is.</label>
+    <label><input type="radio" name="completed_action" value="remove"
+           hx-post="/ui/lists/{{ board.id }}/settings" hx-trigger="change"
+           hx-target="#list-board" hx-swap="outerHTML"
+           {% if board.completed_action == "remove" %}checked{% endif %}>
+      Remove it from the list.</label>
+  </div>
+
+  <div class="list-popover-row">
+    <span class="list-popover-label">Colour</span>
+    <div class="list-popover-colors" data-list-color-picker>
+      {% for c in ("red","orange","yellow","green","teal","blue","purple","pink","gray") %}
+      <button type="button" class="list-color-swatch list-color-{{ c }}{% if board.color == c %} is-on{% endif %}"
+              data-list-color="{{ c }}" aria-label="{{ c }}"
+              hx-post="/ui/lists/{{ board.id }}/settings" hx-vals='{"color": "{{ c }}"}'
+              hx-target="#list-board" hx-swap="outerHTML"></button>
+      {% endfor %}
+      <button type="button" class="list-color-swatch list-color-none{% if not board.color %} is-on{% endif %}"
+              data-list-color="" aria-label="No colour"
+              hx-post="/ui/lists/{{ board.id }}/settings" hx-vals='{"color": "__none__"}'
+              hx-target="#list-board" hx-swap="outerHTML">&times;</button>
+    </div>
+  </div>
+
+  <div class="list-popover-foot">
+    {% if not board.archived_at %}
+    <button type="button" class="btn btn-secondary" data-list-archive-go
+            hx-post="/ui/lists/{{ board.id }}/archive" hx-swap="none">Archive</button>
+    {% endif %}
+    {# No more window.confirm (the owner's own ask, 2026-09-27): "Delete" now moves
+       the board to Trash -- reversible, with an Undo toast -- so it's a plain
+       hx-post like Archive above rather than a JS-mediated native dialog.
+       "Delete forever" (the one still-irreversible action) lives in the
+       Trash view instead, confirmed there by list_trash_delete_popover.html. #}
+    <button type="button" class="btn btn-danger"
+            hx-post="/ui/lists/{{ board.id }}/delete" hx-swap="none">Delete</button>
+  </div>
+</div>

@@ -1,0 +1,60 @@
+{% extends "help/_base.html" %}
+
+{% block using_it %}
+{% include "help/_using_posts.html" %}
+{% endblock %}
+
+{% block connect %}
+<ul>
+  <li><strong>Attach to project</strong> (a post's own &#8942; menu) links it
+    to a board -- or paste <code>/projects?item=47</code> into the body for
+    the same effect, implicitly.</li>
+  <li>Typing <code>#47</code> anywhere in a post links straight to note/item
+    #47, the same convention Notes uses.</li>
+  <li>A scheduled research run can post here too, tagged by its track.</li>
+  <li>Every post's Linked panel shows what's connected to it in either
+    direction: notes, items, other posts, projects.</li>
+</ul>
+{% endblock %}
+
+{% block let_ai_in %}
+<p>Scope: <code>posts: r</code> to read, <code>w</code> to write (implies
+<code>r</code>). <a href="/settings#api-keys-panel">Create a key</a> if this
+install requires one.</p>
+<pre><code>curl -s -X POST $BASE/api/v1/posts \
+  -H "Authorization: Bearer $LIFEDASH_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"body": "Finished the migration. #progress", "tags": ["progress"]}'
+
+curl -s '$BASE/api/v1/inbox?unseen=1' -H "Authorization: Bearer $LIFEDASH_KEY"
+curl -s -X POST $BASE/api/v1/inbox/seen \
+  -H "Authorization: Bearer $LIFEDASH_KEY" -d '{}'</code></pre>
+<p><strong>The mention/inbox loop:</strong> register a handle once
+(<code>POST /api/v1/actors</code>), then poll
+<code>/api/v1/inbox?unseen=1</code> for replies, mentions and reactions,
+reply with <code>parent_id</code>, and mark seen. <code>@handle</code> in a
+body notifies that actor. Tag conventions: <code>#progress #update #feature
+#question #feedback</code>. Full runbook:
+the example feed-agent brief in the repo.</p>
+<p><strong>Or use MCP:</strong> <code>lifedash_posts_create</code>,
+<code>lifedash_posts_reply</code>, <code>lifedash_inbox_list</code>, plus the
+<code>daily_standup</code> and <code>reply_in_thread</code> prompts that run
+this same loop in one call. See <a href="/api-docs#mcp">/api-docs#mcp</a>.</p>
+{% endblock %}
+
+{% block shortcuts %}
+<table class="help-shortcuts">
+  <tbody>
+    <tr><td><kbd>Shift</kbd>+<kbd>/</kbd></td><td>Open this help drawer</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>Inside a post box: add a link. Elsewhere: command palette</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td><td>Undo / redo in a post box</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>X</kbd></td><td>Inline code / strikethrough</td></tr>
+    <tr><td><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>0</kbd>&ndash;<kbd>3</kbd>, <kbd>4</kbd>, <kbd>5</kbd>, <kbd>6</kbd>, <kbd>8</kbd></td><td>Text, headings, to-do, bulleted, numbered list, code block</td></tr>
+    <tr><td><kbd>Shift</kbd>+<kbd>Enter</kbd></td><td>Line break inside the block</td></tr>
+    <tr><td><kbd>Escape</kbd></td><td>Close this drawer, or the reply/edit box beneath a post</td></tr>
+    <tr><td><kbd>@</kbd> / <kbd>#</kbd></td><td>In the composer or a reply, opens a popover of matching people or tags as you keep typing</td></tr>
+    <tr><td><kbd>&uarr;</kbd> <kbd>&darr;</kbd></td><td>Move through that popover, or the "/" block menu</td></tr>
+    <tr><td><kbd>Enter</kbd> / <kbd>Tab</kbd></td><td>Pick the highlighted match</td></tr>
+  </tbody>
+</table>
+{% endblock %}

@@ -1,0 +1,55 @@
+{# One item -- a shopping row or a todo row (top-level or, when `is_child` is
+   set, its one allowed level of nesting). Checkbox posts /check; the drag
+   handle is what SortableJS grabs (delay: 120ms, so a tap-to-check on a
+   phone is never mistaken for the start of a drag -- same reasoning as
+   projects.js's own board cards); the `...` is keyboard/hover-only access to
+   the same popover a right-click or long-press opens. #}
+<li class="list-item-row{% if item.checked %} is-checked{% endif %}{% if is_child %} list-item-child{% endif %}"
+    data-list-item="{{ item.id }}" tabindex="0"
+    data-list-item-checked="{{ '1' if item.checked else '' }}"
+    {% if board.kind == "shopping" %}data-category="{{ item.category or 'General' }}"{% endif %}
+    {% if item.parent_id %}data-list-item-parent="{{ item.parent_id }}"{% endif %}>
+  {# .list-item-main is the flex ROW (drag handle, checkbox, name, buttons).
+     It has to be its own element, not the <li> itself: the <li> also holds
+     the children <ul> below (a block list, one per line), and an <li> that
+     was ITSELF the flex container would lay that <ul> out as one more flex
+     item on the same row instead of underneath -- which is what briefly
+     shipped here, with a sub-item rendered beside its parent's own name
+     instead of indented under it. #}
+  <div class="list-item-main">
+    <span class="list-item-drag" data-list-drag aria-hidden="true">&#8942;&#8942;</span>
+    {# Checkbox + name share one <label> so tapping the NAME toggles the item
+       too, not just the 13x13px box itself (audit finding b-P3/d "44px
+       targets") -- the drag handle and the ... button stay OUTSIDE it, and
+       lists.js's long-press handling swallows the click a long-press's own
+       touchend would otherwise still fire on this label, so a long-press
+       opens the edit popover instead of also toggling checked. #}
+    <label class="list-item-label">
+      <input type="checkbox" class="list-item-check" name="checked" value="1"
+             data-list-item-check
+             hx-post="/ui/lists/items/{{ item.id }}/check" hx-trigger="change"
+             hx-target="#list-board" hx-swap="outerHTML"
+             {% if item.checked %}checked{% endif %}>
+      {# Click = edit in place (lists.js swaps in an input and cancels this
+         label's own checkbox toggle); the checkbox is what toggles. #}
+      <span class="list-item-name">{{ item.name }}</span>
+    </label>
+    {% if not is_child and board.kind == "todo" %}
+    <button type="button" class="list-item-add-sub" data-list-item-add-sub="{{ item.id }}"
+            title="Add sub-item" aria-label="Add sub-item under {{ item.name }}">+</button>
+    {% endif %}
+    <button type="button" class="list-item-more" data-list-item-more="{{ item.id }}"
+            aria-label="Edit {{ item.name }}" tabindex="0">&#8230;</button>
+  </div>
+
+  {% if not is_child and children %}
+  <ul class="list-item-list list-item-children" data-list-sortable
+      data-list-scope="children" data-list-parent="{{ item.id }}">
+    {% for child in children %}
+      {% set item = child %}
+      {% set is_child = true %}
+      {% include "partials/list_item_row.html" %}
+    {% endfor %}
+  </ul>
+  {% endif %}
+</li>

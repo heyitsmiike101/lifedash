@@ -1,0 +1,110 @@
+{# Next 24 hours: a curve for the shape of the day, then one horizontal card per
+   hour reading top to bottom. Cards rather than table rows because each hour
+   carries four unrelated quantities -- temperature, rain, wind, condition --
+   and a row of bare numbers makes you decode which column is which every time. #}
+{% if hourly %}
+{% if curve %}
+<div class="wx-curve">
+  <svg viewBox="0 0 {{ curve.width }} {{ curve.height }}" preserveAspectRatio="none"
+       role="img" aria-label="Temperature over the next 24 hours">
+    <defs>
+      <linearGradient id="wx-curve-fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="currentColor" stop-opacity="0.30"/>
+        <stop offset="100%" stop-color="currentColor" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+    <polygon points="{{ curve.area }}" fill="url(#wx-curve-fill)"/>
+    <polyline points="{{ curve.line }}" fill="none" stroke="currentColor"
+              stroke-width="2" vector-effect="non-scaling-stroke"
+              stroke-linejoin="round" stroke-linecap="round"/>
+  </svg>
+  <div class="wx-curve-scale">
+    <span class="wx-curve-label">Temperature</span>
+    {# One span, not two: .wx-curve-scale's flex row relies on
+       justify-content:space-between for spacing, but .wx-curve-label's own
+       margin-right:auto (it needs to sit apart from the pair, not evenly
+       spaced with them) consumes the row's remaining space first, which left
+       zero gap between "high" and "low" themselves -- "89° high73° low".
+       A literal separator inside one span can't be swallowed by a sibling's
+       margin. #}
+    <span>{{ curve.high }}&deg; high &middot; {{ curve.low }}&deg; low</span>
+  </div>
+</div>
+{% endif %}
+
+{# At a glance: the next 12 hours, one compact tile each, scrollable
+   sideways on a phone instead of stacking into a page-length scroll. The
+   full card-per-row detail (up to 48h) sits behind the toggle below it --
+   most visits only ever want "what's this afternoon like", and the strip
+   answers that in one screenful. #}
+<div class="wx-hstrip" role="list" aria-label="Next 12 hours at a glance">
+  {% for h in hourly[:12] %}
+  <div class="wx-hcell{% if loop.first %} is-now{% endif %}" role="listitem">
+    <div class="wx-hcell-time">{{ 'Now' if loop.first else h.time | local_time('%-I%p') }}</div>
+    <div class="wx-hcell-icon">{{ h.short | weather_icon }}</div>
+    <div class="wx-hcell-temp">{{ h.temp if h.temp is not none else '--' }}&deg;</div>
+    <div class="wx-hcell-rain{% if h['pop'] >= 40 %} is-wet{% endif %}">
+      {% if h['pop'] %}{{ h['pop'] }}%{% else %}&mdash;{% endif %}
+    </div>
+    <div class="wx-hcell-wind">
+      {% if h.wind_deg is not none %}<span class="wx-arrow" style="--deg: {{ h.wind_deg }}deg"></span>{% endif %}
+      {{ h.wind_mph if h.wind_mph is not none else '--' }}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<details class="wx-hours-toggle">
+  <summary>Show 48 hours</summary>
+
+  {# Column headings. Without them the temperature, the rain bar and the wind
+     number are three unlabelled figures per row and you have to remember which
+     is which every time you look. #}
+  <div class="wx-hours-head" aria-hidden="true">
+    <span class="wx-hour-time">Time</span>
+    <span class="wx-hour-icon"></span>
+    <span class="wx-hour-temp">Temp</span>
+    <span class="wx-hour-rain">Chance of rain</span>
+    <span class="wx-hour-hum">Humidity</span>
+    <span class="wx-hour-wind">Wind</span>
+    <span class="wx-hour-cond">Conditions</span>
+  </div>
+
+  <div class="wx-hours">
+    {% for h in hourly %}
+    <div class="wx-hour{% if loop.first %} is-now{% endif %}">
+      <div class="wx-hour-time">{{ 'Now' if loop.first else h.time | local_time('%-I %p') }}</div>
+      <div class="wx-hour-icon">{{ h.short | weather_icon }}</div>
+      <div class="wx-hour-temp" {% if h.feels_like %}title="{{ h.temp }}&deg; air temperature, feels like {{ h.feels_like }}&deg;"{% else %}title="Air temperature"{% endif %}>
+        {{ h.temp if h.temp is not none else '--' }}&deg;
+        {# Only when the humidity is actually making it hotter -- see
+           weather.feels_like(). A "feels like" that matches the temperature is a
+           column of noise. #}
+        {% if h.feels_like %}<small class="wx-feels">feels {{ h.feels_like }}&deg;</small>{% endif %}
+      </div>
+
+      {# The rain bar is the point of the card: 24 percentages in a column all
+         look alike, 24 bars show you the afternoon at a glance. #}
+      <div class="wx-hour-rain{% if h['pop'] >= 40 %} is-wet{% endif %}"
+           title="{{ h['pop'] }}% chance of rain">
+        <div class="wx-rain-track"><div class="wx-rain-fill" style="--pct: {{ h['pop'] }}%"></div></div>
+        <span class="wx-rain-num">{% if h['pop'] %}{{ h['pop'] }}%{% else %}&mdash;{% endif %}</span>
+      </div>
+
+      <div class="wx-hour-hum" title="Relative humidity">
+        {% if h.humidity is not none %}{{ h.humidity }}%{% else %}&mdash;{% endif %}
+      </div>
+
+      <div class="wx-hour-wind"
+           title="Wind {{ h.wind_mph or '--' }} mph{% if h.wind_dir %} from the {{ h.wind_dir }}{% endif %}">
+        {% if h.wind_deg is not none %}<span class="wx-arrow" style="--deg: {{ h.wind_deg }}deg"></span>{% endif %}
+        <span class="wx-wind-num">{{ h.wind_mph if h.wind_mph is not none else '--' }}</span>
+        <small>{{ h.wind_dir or '' }}</small>
+      </div>
+
+      <div class="wx-hour-cond">{{ h.short or '' }}</div>
+    </div>
+    {% endfor %}
+  </div>
+</details>
+{% endif %}

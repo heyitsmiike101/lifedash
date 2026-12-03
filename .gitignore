@@ -1,0 +1,60 @@
+data/*.db
+data/*.db-wal
+data/*.db-shm
+# Images uploaded to a note. They live next to the database on the same volume
+# so one backup covers both -- which also makes them user data, not source.
+data/media/
+# Preview pictures fetched from pages somebody linked. Same argument, and one
+# of them had been committed: not a secret, but it is a picture from a site
+# somebody visited, which is nobody else's business either.
+data/link_previews/
+# The Fernet key that encrypts the NAS password. Never in git: a key shared
+# through source control is a key every checkout and every deploy has, which
+# is worse than no encryption because it reads as though there is some.
+data/secret.key
+# Scratch space for unzip.
+data/tmp/
+__pycache__/
+*.pyc
+.venv/
+.venv-mcp/
+.pytest_cache/
+.env
+# Which machine ./deploy.sh sends this to. Yours, not the project's.
+.deploy.env
+.DS_Store
+
+# What the scheduled agent is told to do, and what it did.
+#
+# The run logs were always noise. The TASK BRIEFS are now untracked too: they
+# are one person's standing research interests and they carry the address of
+# one person's LAN, neither of which is part of this project. cowork/README.md
+# stays, and explains what belongs here.
+cowork/logs/*
+!cowork/logs/README.md
+cowork/tasks/*
+!cowork/tasks/README.md
+!cowork/tasks/feed-agent.example.md
+
+# Claude Code local settings (machine-specific, incl. launch config)
+.claude/
+
+# Database backups pulled off the live host. Real notes, never in git.
+backups/
+
+# Dev-only WebKit check harness (tools/webkit/README there). The app itself
+# has no npm anywhere; this never ships.
+tools/webkit/node_modules/
+tools/webkit/package-lock.json
+
+# Dev-only SMB test server (see tools/smb/README.md). impacket is not a
+# runtime dependency and nothing that ships imports it.
+tools/smb/venv/
+
+# Local-only compose override (this machine dev settings).
+docker-compose.override.yml
+*.egg-info/
+
+# Real-browser checks drop screenshots in the cwd they are run from; the
+# repo root is never where those belong.
+/*.png

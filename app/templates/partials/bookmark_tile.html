@@ -1,0 +1,59 @@
+{# One tile, shared by the Bookmarks page and the homepage card so the two can
+   never drift into looking like different things.
+
+   A LINK tile is an <a>; an INFO tile is a <div> that copies its value on
+   click. They are deliberately the same shape -- same monogram, same two lines
+   -- because what they have in common is "a thing I look up", and the
+   difference is only what happens when you press it. The '#' monogram is the
+   one mark in the grid that cannot be mistaken for a letter somebody chose. #}
+{% macro tile(b, show_star=True) %}
+<span class="bm-slot" data-added="{{ b.added_ts }}">
+{% if b.url %}
+{# rel=noopener: a page opened with target=_blank can otherwise reach back
+   through window.opener and navigate the tab it came from. #}
+<a class="bm-tile" href="{{ b.url }}" target="_blank" rel="noopener noreferrer"
+   data-name="{{ b.name | lower }}" data-category="{{ b.category | lower }}"
+   data-host="{{ b.hostname | lower }}"
+   title="{{ b.name }} — {{ b.url }}">
+  {% if b.icon %}
+  <span class="bm-mono bm-mono-icon">
+    <img class="bm-icon" src="/bookmark-icon/{{ b.icon }}" alt="" width="16" height="16" loading="lazy">
+  </span>
+  {% else %}
+  <span class="bm-mono">{{ b.mono }}</span>
+  {% endif %}
+  <span class="bm-text">
+    <span class="bm-name">{{ b.name }}</span>
+    <span class="bm-host">{{ b.hostname }}</span>
+  </span>
+</a>
+{% else %}
+<div class="bm-tile bm-tile-info" role="button" tabindex="0"
+     data-bm-copy="{{ b.info }}"
+     data-name="{{ b.name | lower }}" data-category="{{ b.category | lower }}"
+     data-host=""
+     title="Copy {{ b.info }}">
+  <span class="bm-mono bm-mono-info">{{ b.mono }}</span>
+  <span class="bm-text">
+    <span class="bm-name">{{ b.name }}</span>
+    <span class="bm-host bm-value">{{ b.info }}</span>
+  </span>
+  {# Quiet until hover/focus, same reflex as the star: an affordance that a
+     tile does something other than open is worth a hint, not a label. #}
+  <span class="bm-copy-hint" aria-hidden="true">&#10697;</span>
+  <span class="bm-copied" aria-hidden="true">Copied</span>
+</div>
+{% endif %}
+{% if show_star %}
+{# Quiet until you go near it, like the note's Delete: a tile is for reading
+   at a glance, and a control on every one of forty of them competing for the
+   eye is forty things to ignore. #}
+<button type="button" class="bm-star{% if b.starred %} is-on{% endif %}"
+        title="{{ 'On the homepage' if b.starred else 'Show on the homepage' }}"
+        aria-label="{{ 'Unstar' if b.starred else 'Star' }} {{ b.name }}"
+        aria-pressed="{{ 'true' if b.starred else 'false' }}"
+        hx-post="/ui/bookmarks/{{ b.id }}/star"
+        hx-target="#bm-wall" hx-swap="outerHTML">&#9733;</button>
+{% endif %}
+</span>
+{% endmacro %}
