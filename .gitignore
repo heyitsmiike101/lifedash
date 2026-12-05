@@ -58,3 +58,6 @@ docker-compose.override.yml
 # Real-browser checks drop screenshots in the cwd they are run from; the
 # repo root is never where those belong.
 /*.png
+BRAIN.md
+CLAUDE.md
+CONTEXT.md
